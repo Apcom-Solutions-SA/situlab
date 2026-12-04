@@ -2,9 +2,9 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
-## [1.22.0] — à paraître
+## [1.22.1] — 2026-12-04
 
-Version mineure : publication de fichiers par **SFTP**. SituLab se branche désormais à des serveurs SFTP
+Version mineure du cycle 1.22 (la 1.22.0 n'a pas été publiée : échec d'une porte de format en CI). Publication de fichiers par **SFTP**, et **dépôt WebDAV sur HTTPS** pour publier même derrière un VPN restrictif. SituLab se branche désormais à des serveurs SFTP
 pour y déposer des arborescences de fichiers (une maquette HTML autonome, un dossier avec assets, ou
 l'arbre d'un dépôt git) et les rendre disponibles en ligne, sans exiger qu'un dépôt git existe.
 

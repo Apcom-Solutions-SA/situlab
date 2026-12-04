@@ -34,8 +34,8 @@ const SFTPDefaultPort = 22
 // vit, chiffré, au trousseau (id « sftp/<Name> »).
 type SFTPConn struct {
 	Name    string `json:"name"`
-	Host    string `json:"host"`               // SFTP : hôte ; WebDAV : URL de base (https://…/dav/)
-	Port    int    `json:"port,omitempty"`     // SFTP : défaut 22 (ignoré en WebDAV)
+	Host    string `json:"host"`           // SFTP : hôte ; WebDAV : URL de base (https://…/dav/)
+	Port    int    `json:"port,omitempty"` // SFTP : défaut 22 (ignoré en WebDAV)
 	User    string `json:"user"`
 	Auth    string `json:"auth,omitempty"`     // "password" (défaut) | "key" (SFTP seul)
 	RootDir string `json:"root_dir,omitempty"` // dossier racine distant (préfixe) ; défaut "/" (WebDAV : relatif à l'URL)
