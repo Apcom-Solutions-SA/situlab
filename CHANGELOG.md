@@ -2,11 +2,14 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
-## [1.22.1] — 2026-12-04
+## [1.22.2] — 2026-12-04
 
-Version mineure du cycle 1.22 (la 1.22.0 n'a pas été publiée : échec d'une porte de format en CI). Publication de fichiers par **SFTP**, et **dépôt WebDAV sur HTTPS** pour publier même derrière un VPN restrictif. SituLab se branche désormais à des serveurs SFTP
-pour y déposer des arborescences de fichiers (une maquette HTML autonome, un dossier avec assets, ou
-l'arbre d'un dépôt git) et les rendre disponibles en ligne, sans exiger qu'un dépôt git existe.
+Version mineure : **publication de fichiers par SFTP**, avec **dépôt WebDAV sur HTTPS** (publier même
+derrière un VPN restrictif) et **lien vers un dépôt git** (mise à jour de la publication en un clic,
+dépôts privés compris). SituLab se branche à des serveurs SFTP/WebDAV pour y déposer des arborescences
+de fichiers (une maquette HTML autonome, un dossier avec assets, ou l'arbre d'un dépôt git) et les rendre
+disponibles en ligne, sans exiger qu'un dépôt git existe. (Les 1.22.0 et 1.22.1 n'ont pas été diffusées :
+soldées par les portes de qualité de la CI avant publication.)
 
 ### Ajouté
 
@@ -24,6 +27,16 @@ l'arbre d'un dépôt git) et les rendre disponibles en ligne, sans exiger qu'un 
   jamais écraser. Une prévisualisation (plan, `sftp plan` / `--dry-run`) annonce les fichiers créés,
   écrasés et ignorés **avec les dates** avant toute écriture. Un dépôt ne supprime jamais les fichiers
   distants absents de la source.
+- **Dépôt lié à un dépôt git + mise à jour en 1 clic.** Une connexion peut pointer un dépôt git (URL +
+  réf, « main » par défaut) : bouton **« Mettre à jour (git) »** (vue Dépôt SFTP et Réglages ▸ Connexions
+  SFTP) et `situlab sftp deposit --from-link`, qui publient l'arbre de la branche après prévisualisation
+  et PIN. Un dépôt **privé** hébergé sur une instance connue de SituLab est publiable grâce à **son**
+  jeton — le jeton ne sert qu'au clone local transitoire, jamais exposé au serveur de destination
+  (`--from-git <url>` accepte désormais aussi une URL privée d'une instance connue).
+- **WebDAV sur HTTPS.** Un type de connexion « WebDAV » (en plus de SFTP) pour publier à travers les
+  VPN/pare-feu restrictifs (ex. ProtonVPN) via le port 443, sans ouvrir de port SFTP.
+- **Module « Dépôt SFTP ».** Le menu SFTP s'active/se désactive dans Réglages ▸ Modules (activé par
+  défaut), au même titre que CORPUS, SPOKES ou BACKUP.
 
 ### Sécurité
 
@@ -36,6 +49,12 @@ l'arbre d'un dépôt git) et les rendre disponibles en ligne, sans exiger qu'un 
 
 - **Toolchain Go 1.27.4** reportée dans le cycle 1.22 (solde `GO-2026-6859`, porte govulncheck) :
   `go.mod`, `ci.yml` et `release.yml` alignés.
+- **Dépendances.** `golang.org/x/crypto` relevé en v0.56.0 (solde `GO-2026-6354` et `GO-2026-6355` :
+  DoS sur `golang.org/x/crypto/ssh`, appelé par le client SFTP) ; govulncheck repasse à « 0 vulnérabilité
+  appelée ».
+- Correction d'une fuite de dossier temporaire au clone d'une source git (variable locale masquée qui
+  empêchait le nettoyage).
+
 ## [1.21.3] — 2026-11-12
 
 Version de correction : lisibilité et découvrabilité de la liste des cibles dans « Dire bonjour à mon agent ».

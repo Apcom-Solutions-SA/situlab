@@ -41,6 +41,8 @@ type SFTPConn struct {
 	RootDir string `json:"root_dir,omitempty"` // dossier racine distant (préfixe) ; défaut "/" (WebDAV : relatif à l'URL)
 	HostKey string `json:"host_key,omitempty"` // SFTP : empreinte SHA256 TOFU (vide en WebDAV)
 	Proto   string `json:"proto,omitempty"`    // "" | "sftp" (défaut) | "webdav"
+	GitURL  string `json:"git_url,omitempty"`  // dépôt git LIÉ : mise à jour en 1 clic depuis sa branche (privé OK via les jetons d'instance SituLab)
+	GitRef  string `json:"git_ref,omitempty"`  // réf du dépôt lié (branche/tag/commit) ; défaut « main »
 	Default bool   `json:"default,omitempty"`
 }
 
@@ -75,6 +77,20 @@ func (c SFTPConn) EffectiveRoot() string {
 		return "/"
 	}
 	return SFTPCleanPath(r)
+}
+
+// EffectiveGitRef renvoie la réf du dépôt git lié (branche/tag/commit), « main » par défaut.
+func (c SFTPConn) EffectiveGitRef() string {
+	r := strings.TrimSpace(c.GitRef)
+	if r == "" {
+		return "main"
+	}
+	return r
+}
+
+// HasGitLink dit si un dépôt git est lié à cette connexion (mise à jour en 1 clic possible).
+func (c SFTPConn) HasGitLink() bool {
+	return strings.TrimSpace(c.GitURL) != ""
 }
 
 // ResolveRemote compose un chemin distant ABSOLU à partir du dossier racine de la connexion et d'un
@@ -147,6 +163,19 @@ func (c *Config) SetDefaultSFTP(name string) bool {
 		}
 	}
 	return found
+}
+
+// SetSFTPGitLink attache (gitURL non vide) ou détache (gitURL vide) un dépôt git à une connexion SFTP,
+// pour la mise à jour en un clic. N'affecte pas la politique de sécurité (ni secret, ni hôte de
+// destination). Renvoie false si la connexion n'existe pas.
+func (c *Config) SetSFTPGitLink(name, gitURL, gitRef string) bool {
+	sc := c.FindSFTP(name)
+	if sc == nil {
+		return false
+	}
+	sc.GitURL = strings.TrimSpace(gitURL)
+	sc.GitRef = strings.TrimSpace(gitRef)
+	return true
 }
 
 // RemoveSFTP supprime une connexion SFTP (insensible à la casse). Renvoie le nom réel supprimé (pour

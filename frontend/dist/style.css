@@ -2982,3 +2982,9 @@ button.cst-core.cst-nav:hover { filter: brightness(1.08); box-shadow: 0 0 0 2px 
 .version-btn.version-upd { color: var(--text-soft); font-weight: 600; }
 .version-btn .ver-dot { display: none; }
 .version-btn .ver-upd-tag { margin-left: 6px; font-size: 10px; font-weight: 700; letter-spacing: .04em; color: var(--warn); background: var(--warn-soft); padding: 1px 6px; border-radius: var(--r-full); vertical-align: middle; white-space: nowrap; }
+
+/* --- SFTP (v1.22.2) : dépôt lié à un dépôt git — finitions scopées --- */
+.sftp-browse-head { border-bottom: 1px solid var(--border); padding-bottom: var(--sp-2); }
+.sftp-browse-head .conn-meta code { background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 1px 6px; border-radius: 5px; }
+#sftp-gitupd { transition: box-shadow var(--t-fast), filter var(--t-fast); }
+#sftp-gitupd:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }

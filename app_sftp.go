@@ -93,6 +93,35 @@ func (a *App) SFTPDeposit(conn, remoteDir, srcKind, srcPath, srcRef, onExist, pi
 	return rep, err
 }
 
+// SetSFTPGitLink lie (ou délie, gitURL vide) un dépôt git à une connexion SFTP — « mise à jour en 1 clic
+// depuis git ». Un dépôt privé hébergé sur une instance connue est publiable via son jeton. FENÊTRE.
+func (a *App) SetSFTPGitLink(name, gitURL, gitRef string) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	return a.svc.SetSFTPGitLink(name, gitURL, gitRef)
+}
+
+// SFTPPlanFromGit simule la mise à jour d'une connexion depuis son dépôt git lié (prévisualisation).
+func (a *App) SFTPPlanFromGit(conn, remoteDir, onExist string) (*core.SFTPDepositReport, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.SFTPPlanFromGit(conn, remoteDir, onExist)
+}
+
+// SFTPUpdateFromGit dépose l'arbre du dépôt git lié (sa branche) vers la connexion (PIN requis).
+func (a *App) SFTPUpdateFromGit(conn, remoteDir, onExist, pin string) (*core.SFTPDepositReport, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	rep, err := a.svc.SFTPUpdateFromGit(conn, remoteDir, onExist, pin)
+	if err == nil {
+		a.afterWrite()
+	}
+	return rep, err
+}
+
 // SFTPPickFolder ouvre le sélecteur de dossier natif (source « fichiers » d'un dépôt). Renvoie le
 // chemin choisi (vide si annulé).
 func (a *App) SFTPPickFolder() (string, error) {

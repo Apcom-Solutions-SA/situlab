@@ -6,12 +6,12 @@ function applyModules() {
   const on = (k) => m[k] !== false;
   state.advanced = on("git_advanced"); // « Git avancé » = l'ancien mode avancé
   // Le module « agents » pilote l'entrée « Agent IA » du menu principal (v1.17, besoin #1).
-  [["corpus", "corpus"], ["spokes", "spokes"], ["backup", "backup"], ["agents", "ia"]].forEach(([mod, view]) => {
+  [["corpus", "corpus"], ["spokes", "spokes"], ["backup", "backup"], ["agents", "ia"], ["sftp", "sftp"]].forEach(([mod, view]) => {
     const btn = document.querySelector(`.nav-item[data-view="${view}"]`);
     if (btn) btn.classList.toggle("hidden", !on(mod));
   });
   // Si la vue courante vient d'être masquée, on retombe sur KERNEL (toujours visible).
-  if ((state.view === "corpus" && !on("corpus")) || (state.view === "spokes" && !on("spokes")) || (state.view === "backup" && !on("backup")) || (state.view === "ia" && !on("agents"))) {
+  if ((state.view === "corpus" && !on("corpus")) || (state.view === "spokes" && !on("spokes")) || (state.view === "backup" && !on("backup")) || (state.view === "ia" && !on("agents")) || (state.view === "sftp" && !on("sftp"))) {
     if (typeof navTo === "function") navTo("kernel");
   }
 }

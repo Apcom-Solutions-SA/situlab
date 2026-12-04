@@ -665,19 +665,22 @@ func (s *Service) materializeSource(src SFTPSource) (root string, cleanup func()
 	case "git":
 		repoDir := strings.TrimSpace(src.Path)
 		if repoDir == "" {
-			return "", cleanup, errors.New("dépôt git source requis (chemin local ou URL publique)")
+			return "", cleanup, errors.New("dépôt git source requis (chemin local ou URL)")
 		}
 		var tmpClone string
 		if !isLocalGitRepo(repoDir) {
-			// Traité comme URL publique → clone transitoire (sans jeton). Pour un dépôt privé connecté,
-			// pointez le clone LOCAL déjà suivi par SituLab (pas de jeton exposé au dépôt de fichiers).
-			tmpClone, e := os.MkdirTemp("", "situlab-sftp-clone-")
+			// URL distante → clone transitoire. Si l'hôte correspond à une instance connue de SituLab, on
+			// l'authentifie avec SON jeton : un dépôt PRIVÉ déjà accessible via tes accès git devient
+			// publiable, sans jamais exposer le jeton au serveur SFTP (il ne sert qu'au clone local, effacé).
+			dir, e := os.MkdirTemp("", "situlab-sftp-clone-")
 			if e != nil {
 				return "", cleanup, e
 			}
-			if _, e := gitx.Clone(repoDir, tmpClone, "", false, ""); e != nil {
+			tmpClone = dir
+			token, github, baseURL := s.gitAuthForURL(repoDir)
+			if _, e := gitx.Clone(repoDir, tmpClone, token, github, baseURL); e != nil {
 				_ = os.RemoveAll(tmpClone)
-				return "", cleanup, fmt.Errorf("clone de %s impossible (dépôt public attendu) : %w", repoDir, e)
+				return "", cleanup, fmt.Errorf("clone de %s impossible : %w", repoDir, e)
 			}
 			repoDir = tmpClone
 		}
@@ -750,4 +753,85 @@ func sourceLabel(src SFTPSource) string {
 		return "git:" + src.Path + "@" + ref
 	}
 	return "files:" + src.Path
+}
+
+// --- Dépôt lié à un dépôt git (v1.22.2) -----------------------------------------------------
+// Une connexion SFTP peut être LIÉE à un dépôt git (son URL + une réf, « main » par défaut). La mise à
+// jour en un clic publie l'arbre de cette réf vers la connexion. Un dépôt PRIVÉ hébergé sur une instance
+// connue de SituLab est lisible grâce à SON jeton : le jeton ne sert qu'au clone local transitoire,
+// jamais exposé au serveur SFTP de destination.
+
+// gitAuthForURL résout les identifiants git (jeton d'instance) pour une URL de clone, SI son hôte
+// correspond à une instance connue et UNIQUE. Sinon : pas de jeton (clone anonyme, dépôt public).
+func (s *Service) gitAuthForURL(cloneURL string) (token string, github bool, baseURL string) {
+	inst := s.instanceForHost(hostOf(cloneURL))
+	if inst == "" {
+		return "", false, ""
+	}
+	return s.connForPeek(inst)
+}
+
+// sftpConnByName renvoie une COPIE de la connexion SFTP nommée (nom vide = défaut), session rechargée.
+func (s *Service) sftpConnByName(name string) (config.SFTPConn, error) {
+	s.mu.Lock()
+	s.lockedReload()
+	scp := s.cfg.ResolveSFTP(name)
+	s.mu.Unlock()
+	if scp == nil {
+		return config.SFTPConn{}, ErrNoSFTP
+	}
+	return *scp, nil
+}
+
+// SetSFTPGitLink attache (ou détache, gitURL vide) un dépôt git à une connexion SFTP. Ni secret ni hôte
+// de destination ne changent → pas de re-signature de politique.
+func (s *Service) SetSFTPGitLink(name, gitURL, gitRef string) error {
+	if err := s.assertWritable(); err != nil {
+		return err
+	}
+	s.ioMu.Lock()
+	defer s.ioMu.Unlock()
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if !cfg.SetSFTPGitLink(name, gitURL, gitRef) {
+		return ErrNoSFTP
+	}
+	if err := cfg.Save(); err != nil {
+		return err
+	}
+	s.publish(cfg)
+	return nil
+}
+
+// sftpGitSource construit la source « depuis le dépôt git lié » d'une connexion. Erreur si rien n'est lié.
+func (s *Service) sftpGitSource(name string) (SFTPSource, error) {
+	sc, err := s.sftpConnByName(name)
+	if err != nil {
+		return SFTPSource{}, err
+	}
+	if !sc.HasGitLink() {
+		return SFTPSource{}, errors.New("aucun dépôt git lié à cette connexion (renseignez son URL git dans ses réglages)")
+	}
+	return SFTPSource{Kind: "git", Path: sc.GitURL, Ref: sc.EffectiveGitRef()}, nil
+}
+
+// SFTPPlanFromGit simule la mise à jour d'une connexion depuis son dépôt git lié (rien n'est écrit).
+func (s *Service) SFTPPlanFromGit(name, remoteDir, onExist string) (*SFTPDepositReport, error) {
+	src, err := s.sftpGitSource(name)
+	if err != nil {
+		return nil, err
+	}
+	return s.SFTPPlan(name, remoteDir, src, onExist)
+}
+
+// SFTPUpdateFromGit DÉPOSE l'arbre du dépôt git lié (sa branche) vers la connexion (écriture → PIN).
+// Dépôts privés OK via les jetons d'instance SituLab.
+func (s *Service) SFTPUpdateFromGit(name, remoteDir, onExist, pin string) (*SFTPDepositReport, error) {
+	src, err := s.sftpGitSource(name)
+	if err != nil {
+		return nil, err
+	}
+	return s.SFTPDeposit(name, remoteDir, src, onExist, pin)
 }

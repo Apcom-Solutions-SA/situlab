@@ -8,6 +8,7 @@ async function renderSettings() {
     { k: "spokes", label: "SPOKES", d: "Le menu des projections de mission." },
     { k: "corpus", label: "CORPUS (clouds)", d: "Le menu des clouds de fichiers souverains." },
     { k: "backup", label: "BACKUP", d: "Le menu des sauvegardes git → cloud." },
+    { k: "sftp", label: "Dépôt SFTP", d: "Le menu de publication par SFTP/WebDAV (maquettes en ligne) et la mise à jour depuis un dépôt git lié." },
   ];
   // « Agent IA » est sorti des Réglages (v1.17) → entrée du menu principal (voir renderAssistantIA).
   // « Aide » est entrée dans les Réglages (v1.17) → onglet ci-dessous, à la place de l'entrée de menu.

@@ -21,3 +21,6 @@ node_modules/
 /situlab-relay
 /situlab-bridge
 /build/SituLab.exe
+
+# Binaire de build à la racine (go build .)
+/situlab.exe

@@ -6,7 +6,9 @@ package cli
 import (
 	"fmt"
 	"os"
+	"strings"
 
+	"situlab/internal/config"
 	"situlab/internal/core"
 
 	"github.com/spf13/cobra"
@@ -149,12 +151,42 @@ func cmdSFTP() *cobra.Command {
 	ls.Flags().StringVar(&lsConn, "conn", "", "dépôt SFTP (défaut : le dépôt par défaut)")
 
 	// Source + stratégie, partagés par plan et deposit.
-	addSourceFlags := func(cmd *cobra.Command, conn, fromFiles, fromGit, ref, onExist *string) {
+	addSourceFlags := func(cmd *cobra.Command, conn, fromFiles, fromGit, ref, onExist *string, fromLink *bool) {
 		cmd.Flags().StringVar(conn, "conn", "", "dépôt SFTP (défaut : le dépôt par défaut)")
 		cmd.Flags().StringVar(fromFiles, "from-files", "", "source : dossier local de fichiers à déposer")
-		cmd.Flags().StringVar(fromGit, "from-git", "", "source : dépôt git (chemin local déjà cloné, ou URL publique)")
-		cmd.Flags().StringVar(ref, "ref", "", "source git : branche/tag/commit (défaut HEAD)")
+		cmd.Flags().StringVar(fromGit, "from-git", "", "source : dépôt git (chemin local, ou URL ; un dépôt privé d'une instance connue est publiable via son jeton)")
+		cmd.Flags().BoolVar(fromLink, "from-link", false, "source : le dépôt git LIÉ à la connexion (--conn), sur sa branche (défaut main)")
+		cmd.Flags().StringVar(ref, "ref", "", "source git : branche/tag/commit (défaut HEAD ; main pour --from-link)")
 		cmd.Flags().StringVar(onExist, "on-exist", "newer", "si le fichier distant existe : newer | overwrite | skip")
+	}
+	// resolveLink lit l'URL + la réf du dépôt git LIÉ à une connexion, côté client (via la liste des
+	// connexions) : aucune nouvelle opération du démon. Nom vide = connexion par défaut.
+	resolveLink := func(conn string) (url, ref string, err error) {
+		cs, err := svc.SFTPConns()
+		if err != nil {
+			return "", "", err
+		}
+		var sc *config.SFTPConn
+		for i := range cs {
+			if strings.EqualFold(cs[i].Name, conn) || (conn == "" && cs[i].Default) {
+				sc = &cs[i]
+				break
+			}
+		}
+		if sc == nil && conn == "" && len(cs) > 0 {
+			sc = &cs[0]
+		}
+		if sc == nil {
+			return "", "", fmt.Errorf("dépôt SFTP introuvable : %q", conn)
+		}
+		if strings.TrimSpace(sc.GitURL) == "" {
+			return "", "", fmt.Errorf("aucun dépôt git lié à « %s » (liez-le dans la fenêtre : Réglages ▸ Connexions SFTP)", sc.Name)
+		}
+		ref = strings.TrimSpace(sc.GitRef)
+		if ref == "" {
+			ref = "main"
+		}
+		return sc.GitURL, ref, nil
 	}
 	resolveSource := func(fromFiles, fromGit string) (kind, path string, err error) {
 		switch {
@@ -165,44 +197,60 @@ func cmdSFTP() *cobra.Command {
 		case fromGit != "":
 			return "git", fromGit, nil
 		default:
-			return "", "", fmt.Errorf("source requise : --from-files <dossier> ou --from-git <dépôt|url>")
+			return "", "", fmt.Errorf("source requise : --from-files <dossier>, --from-git <dépôt|url>, ou --from-link")
 		}
 	}
 	// --- plan (dry-run) ---
 	var plConn, plFiles, plGit, plRef, plOn string
+	var plLink bool
 	plan := &cobra.Command{
 		Use: "plan <dossier-distant>", Short: "Simule un dépôt (créés / écrasés / ignorés, avec les dates) — n'écrit rien", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			kind, src, err := resolveSource(plFiles, plGit)
+			kind, src, ref := "", "", plRef
+			var err error
+			if plLink {
+				src, ref, err = resolveLink(plConn)
+				kind = "git"
+			} else {
+				kind, src, err = resolveSource(plFiles, plGit)
+			}
 			if err != nil {
 				return err
 			}
-			rep, err := svc.SFTPPlan(plConn, args[0], kind, src, plRef, plOn)
+			rep, err := svc.SFTPPlan(plConn, args[0], kind, src, ref, plOn)
 			if err != nil {
 				return err
 			}
 			return emit(cmd, rep, func() { renderSFTPReport(cmd, rep) })
 		},
 	}
-	addSourceFlags(plan, &plConn, &plFiles, &plGit, &plRef, &plOn)
+	addSourceFlags(plan, &plConn, &plFiles, &plGit, &plRef, &plOn, &plLink)
 
 	// --- deposit (écriture → PIN) ---
 	var dpConn, dpFiles, dpGit, dpRef, dpOn string
+	var dpLink bool
 	deposit := &cobra.Command{
 		Use: "deposit <dossier-distant>", Short: "Dépose les fichiers sur le serveur (PIN requis). Jamais de suppression distante.", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			kind, src, err := resolveSource(dpFiles, dpGit)
+			kind, src, ref := "", "", dpRef
+			var err error
+			if dpLink {
+				src, ref, err = resolveLink(dpConn)
+				kind = "git"
+			} else {
+				kind, src, err = resolveSource(dpFiles, dpGit)
+			}
 			if err != nil {
 				return err
 			}
-			rep, err := svc.SFTPDeposit(dpConn, args[0], kind, src, dpRef, dpOn)
+			rep, err := svc.SFTPDeposit(dpConn, args[0], kind, src, ref, dpOn)
 			if err != nil {
 				return err
 			}
 			return emit(cmd, rep, func() { renderSFTPReport(cmd, rep) })
 		},
 	}
-	addSourceFlags(deposit, &dpConn, &dpFiles, &dpGit, &dpRef, &dpOn)
+	addSourceFlags(deposit, &dpConn, &dpFiles, &dpGit, &dpRef, &dpOn, &dpLink)
 
 	c.AddCommand(add, list, remove, def, ls, plan, deposit)
 	return c

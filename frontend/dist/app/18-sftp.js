@@ -65,8 +65,11 @@ async function sftpRenderBody() {
       <div class="sftp-browse-head">
         <div class="conn-left" style="gap:10px">${connLogo("sftp")}
           <div class="conn-main"><div class="conn-id"><b>${esc(c.name)}</b></div>
-            <div class="conn-meta">${esc(c.user)}@${esc(c.host)}:${c.port || 22} · racine <code>${esc(c.root_dir || "/")}</code></div></div></div>
-        <button class="btn btn-primary btn-sm" id="sftp-dep">${ico("upload", 14)} Déposer ici</button>
+            <div class="conn-meta">${esc(c.user)}@${esc(c.host)}:${c.port || 22} · racine <code>${esc(c.root_dir || "/")}</code>${c.git_url ? ` · ${ico("link", 12)} git <code>${esc(c.git_url)}</code>` : ""}</div></div></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          ${c.git_url ? `<button class="btn btn-ghost btn-sm" id="sftp-gitupd" title="Publier la branche ${esc(c.git_ref || "main")} du dépôt git lié">↻ Mettre à jour (git)</button>` : ""}
+          <button class="btn btn-primary btn-sm" id="sftp-dep">${ico("upload", 14)} Déposer ici</button>
+        </div>
       </div>
       <div id="sftp-xp" class="sftp-xp"></div>
     </div>`;
@@ -102,6 +105,8 @@ function sftpMountBrowser(c) {
   });
   const dep = el("sftp-dep");
   if (dep) dep.onclick = () => sftpDepositModal(c, cur, () => xp.refresh());
+  const gitupd = el("sftp-gitupd");
+  if (gitupd) gitupd.onclick = () => sftpUpdateModal(c, () => xp.refresh());
 }
 
 /* ======================= Déposer (modale : source → prévisualisation → PIN) ======================= */
@@ -191,6 +196,47 @@ function sftpRenderReport(rep) {
   return head + `<table class="tbl" style="width:100%"><tbody>${rows}</tbody></table>`;
 }
 
+/* ======================= Mettre à jour depuis le dépôt git lié (v1.22.2) ======================= */
+
+// sftpUpdateModal : publie l'arbre du dépôt git LIÉ à une connexion (sa branche) vers sa racine.
+// Prévisualisation possible, puis dépôt sous PIN. Dépôts privés OK via le jeton de l'instance.
+function sftpUpdateModal(c, onDone) {
+  const ref = c.git_ref || "main";
+  openModal(`Mettre à jour « ${esc(c.name)} » depuis git`, `<div class="field cc-connform">
+    <div class="callout" style="margin-bottom:10px">${ico("link", 14)} <code>${esc(c.git_url || "")}</code> <span class="muted">· branche ${esc(ref)}</span></div>
+    <p class="sub">Publie les fichiers suivis de cette branche vers la racine de la connexion. Un dépôt privé d'une instance connue de SituLab est lisible via son jeton. Aucune suppression distante.</p>
+    <label style="margin-top:4px">Si le fichier existe déjà sur le serveur</label>
+    <select id="su-onexist" class="select">
+      <option value="newer">Déposer si la source est plus récente (recommandé)</option>
+      <option value="overwrite">Écraser systématiquement</option>
+      <option value="skip">Ne jamais écraser</option>
+    </select>
+    <div style="margin-top:10px"><button type="button" class="btn btn-ghost btn-sm" id="su-plan">${ico("eye", 14)} Prévisualiser (sans rien écrire)</button></div>
+    <div id="su-report" class="sftp-report"></div>
+    <div class="inline-error hidden" id="su-err"></div>
+  </div>`, async () => {
+    const onExist = el("su-onexist").value;
+    closeModal();
+    pinConfirm(`Mettre à jour ${c.name} depuis git (${ref})`, async (pin) => {
+      const rep = await App().SFTPUpdateFromGit(c.name, "", onExist, pin);
+      toast(`Publié depuis git : ${rep.created} créé(s), ${rep.overwritten} écrasé(s), ${rep.skipped} ignoré(s)`, "ok");
+      if (onDone) onDone();
+    });
+  });
+  el("modal-ok").textContent = "Mettre à jour (PIN)";
+  el("su-plan").onclick = async () => {
+    el("su-err").classList.add("hidden");
+    el("su-report").innerHTML = `<div class="skeleton"></div>`;
+    try {
+      const rep = await App().SFTPPlanFromGit(c.name, "", el("su-onexist").value);
+      el("su-report").innerHTML = sftpRenderReport(rep);
+    } catch (e) {
+      if (isLocked(e)) return handleLock();
+      el("su-report").innerHTML = `<div class="inline-error">${esc(cleanErr(e))}</div>`;
+    }
+  };
+}
+
 /* ======================= Réglages ▸ « Connexions SFTP » (liste + modales) ======================= */
 
 // renderSettingsSFTP : liste et administre les connexions SFTP dans les Réglages (v1.22), sur le modèle
@@ -214,14 +260,15 @@ async function renderSettingsSFTP() {
     return `<div class="conn-card">
       <div class="conn-left">${connLogo("sftp")}
         <div class="conn-main"><div class="conn-id"><b>${esc(c.name)}</b> ${pill}</div>
-          <div class="conn-meta">${meta}</div></div></div>
-      <div class="conn-acts"><button class="lnk" data-browse="${esc(c.name)}">Parcourir</button>${c.default ? "" : `<button class="lnk" data-default="${esc(c.name)}">Défaut</button>`}<button class="lnk" data-edit="${esc(c.name)}">Modifier</button><button class="icon-del" data-del="${esc(c.name)}" title="Supprimer « ${esc(c.name)} »" aria-label="Supprimer « ${esc(c.name)} »">${ICO_TRASH}</button></div></div>`;
+          <div class="conn-meta">${meta}${c.git_url ? ` · <span class="muted">${ico("link", 11)} git lié</span>` : ""}</div></div></div>
+      <div class="conn-acts"><button class="lnk" data-browse="${esc(c.name)}">Parcourir</button>${c.git_url ? `<button class="lnk" data-gitupd="${esc(c.name)}" title="Mettre à jour depuis le dépôt git lié">↻ Git</button>` : ""}${c.default ? "" : `<button class="lnk" data-default="${esc(c.name)}">Défaut</button>`}<button class="lnk" data-edit="${esc(c.name)}">Modifier</button><button class="icon-del" data-del="${esc(c.name)}" title="Supprimer « ${esc(c.name)} »" aria-label="Supprimer « ${esc(c.name)} »">${ICO_TRASH}</button></div></div>`;
   }).join("");
   box.onclick = (ev) => {
-    const br = ev.target.closest("[data-browse]"), df = ev.target.closest("[data-default]"), ed = ev.target.closest("[data-edit]"), dl = ev.target.closest("[data-del]");
-    const c = conns.find((x) => x.name === (br ? br.dataset.browse : df ? df.dataset.default : ed ? ed.dataset.edit : dl ? dl.dataset.del : ""));
+    const br = ev.target.closest("[data-browse]"), df = ev.target.closest("[data-default]"), ed = ev.target.closest("[data-edit]"), dl = ev.target.closest("[data-del]"), gu = ev.target.closest("[data-gitupd]");
+    const c = conns.find((x) => x.name === (br ? br.dataset.browse : df ? df.dataset.default : ed ? ed.dataset.edit : dl ? dl.dataset.del : gu ? gu.dataset.gitupd : ""));
     if (!c) return;
     if (br) { sftpUI.conn = c.name; return navTo("sftp"); }
+    if (gu) return sftpUpdateModal(c, renderSettingsSFTP);
     if (df) return App().SetDefaultSFTP(c.name).then(() => { toast("Défaut mis à jour", "ok"); renderSettingsSFTP(); }).catch((e) => toast(cleanErr(e), "err"));
     if (ed) return editSFTPModal(c, renderSettings);
     if (dl) return removeSFTPFlow(c, renderSettings);
@@ -277,6 +324,13 @@ function sftpConnFormBody(c) {
       <div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn btn-ghost btn-sm" id="sf-keypick">${ico("key", 13)} Choisir la clé privée…</button><span class="muted" id="sf-keypath">${c ? "(clé actuelle conservée)" : "(aucun fichier)"}</span></div>
       <label style="margin-top:8px">Phrase de la clé (si protégée)${c ? ` <span class="muted">(laisser vide pour garder l'actuelle)</span>` : ""}</label>
       <input id="sf-phrase" class="inp" type="password" autocomplete="off" />
+    </div>
+    <div id="sf-git-wrap" style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px">
+      <label>${ico("link", 14)} Dépôt git lié <span class="muted">(optionnel — « mettre à jour depuis git » en 1 clic)</span></label>
+      <input id="sf-giturl" class="inp" value="${c ? esc(c.git_url || "") : ""}" placeholder="https://git.apcom.app/apcom/RESOR.git" autocomplete="off" />
+      <label style="margin-top:8px">Branche / réf <span class="muted">(défaut main)</span></label>
+      <input id="sf-gitref" class="inp" value="${c ? esc(c.git_ref || "") : ""}" placeholder="main" autocomplete="off" />
+      <p class="sub">Un dépôt <b>privé</b> hébergé sur une instance connue de SituLab est publiable grâce à <b>son</b> jeton (jamais exposé au serveur de destination). Seuls les fichiers suivis sont déposés, jamais <code>.git</code>.</p>
     </div>
     <p class="sub" id="sf-help">${isWeb
       ? "WebDAV sur HTTPS : passe les VPN/pare-feu restrictifs (ProtonVPN). Collez l'URL de dépôt fournie par lab.apcom. Le secret est chiffré par votre PIN."
@@ -336,6 +390,8 @@ function addSFTPModal(onDone) {
     const ok = el("modal-ok"); ok.disabled = true; ok.textContent = "Connexion…";
     try {
       await App().AddSFTP(name, host, parseInt(el("sf-port").value, 10) || 22, user, st.auth, el("sf-root").value.trim() || "/", secret, el("sf-phrase") ? el("sf-phrase").value : "");
+      const gu = el("sf-giturl") ? el("sf-giturl").value.trim() : "";
+      if (gu) { try { await App().SetSFTPGitLink(name, gu, el("sf-gitref") ? el("sf-gitref").value.trim() : ""); } catch (ge) { toast("Connexion créée, lien git non enregistré : " + cleanErr(ge), "err"); } }
       if (typeof invalidateSFTPHealth === "function") invalidateSFTPHealth();
       if (typeof updateHealth === "function") updateHealth();
       closeModal(); toast("Dépôt SFTP connecté", "ok"); (onDone || renderSettings)();
@@ -365,6 +421,7 @@ function editSFTPModal(c, onDone) {
     const ok = el("modal-ok"); ok.disabled = true; ok.textContent = "Vérification…";
     try {
       await App().EditSFTP(c.name, host, parseInt(el("sf-port").value, 10) || 22, user, st.auth, el("sf-root").value.trim() || "/", secret, el("sf-phrase") ? el("sf-phrase").value : "");
+      try { await App().SetSFTPGitLink(c.name, el("sf-giturl") ? el("sf-giturl").value.trim() : "", el("sf-gitref") ? el("sf-gitref").value.trim() : ""); } catch (ge) { toast("Connexion mise à jour, lien git non enregistré : " + cleanErr(ge), "err"); }
       if (typeof invalidateSFTPHealth === "function") invalidateSFTPHealth();
       if (typeof updateHealth === "function") updateHealth();
       closeModal(); toast("Connexion SFTP mise à jour", "ok"); (onDone || renderSettings)();
