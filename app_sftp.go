@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 APCOM Solutions SA
+
+package main
+
+import (
+	"errors"
+	"os"
+
+	"situlab/internal/config"
+	"situlab/internal/core"
+	"situlab/internal/sftp"
+
+	wailsrt "github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+// --- Dépôts SFTP (v1.22) — surface fenêtre -------------------------------------------------
+// Le réglage des connexions vit dans Réglages ▸ onglet SFTP (comme git et cloud). Parcourir = lecture ;
+// déposer = écriture → PIN (publication en ligne). La fenêtre peut prévisualiser (SFTPPlan) avant le PIN.
+
+// SFTPConns liste les dépôts SFTP configurés (aucun secret).
+func (a *App) SFTPConns() ([]config.SFTPConn, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.SFTPConns(), nil
+}
+
+// AddSFTP connecte un serveur SFTP (teste + mémorise la clé d'hôte).
+func (a *App) AddSFTP(name, host string, port int, user, auth, rootDir, secret, passphrase string) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	return a.svc.AddSFTP(name, host, port, user, auth, rootDir, secret, passphrase)
+}
+
+// EditSFTP modifie une connexion SFTP existante (teste + re-mémorise la clé d'hôte). Secret/phrase
+// vides = on garde les actuels. FENÊTRE uniquement, comme EditFileCloud.
+func (a *App) EditSFTP(name, host string, port int, user, auth, rootDir, newSecret, newPassphrase string) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	return a.svc.EditSFTP(name, host, port, user, auth, rootDir, newSecret, newPassphrase)
+}
+
+func (a *App) RemoveSFTP(name string) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	return a.svc.RemoveSFTP(name)
+}
+
+func (a *App) SetDefaultSFTP(name string) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	return a.svc.SetDefaultSFTP(name)
+}
+
+// SFTPHealth teste chaque connexion SFTP (pastille de santé en fenêtre). FENÊTRE uniquement.
+func (a *App) SFTPHealth() ([]core.SFTPHealthItem, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.SFTPHealth()
+}
+
+// SFTPList parcourt un dossier distant (taille + date par entrée).
+func (a *App) SFTPList(conn, dir string) ([]sftp.Entry, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.SFTPList(conn, dir)
+}
+
+// SFTPPlan simule un dépôt (créés/écrasés/ignorés, avec les dates) — pour la prévisualisation avant PIN.
+func (a *App) SFTPPlan(conn, remoteDir, srcKind, srcPath, srcRef, onExist string) (*core.SFTPDepositReport, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.SFTPPlan(conn, remoteDir, core.SFTPSource{Kind: srcKind, Path: srcPath, Ref: srcRef}, onExist)
+}
+
+// SFTPDeposit dépose réellement les fichiers (PIN requis).
+func (a *App) SFTPDeposit(conn, remoteDir, srcKind, srcPath, srcRef, onExist, pin string) (*core.SFTPDepositReport, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	rep, err := a.svc.SFTPDeposit(conn, remoteDir, core.SFTPSource{Kind: srcKind, Path: srcPath, Ref: srcRef}, onExist, pin)
+	if err == nil {
+		a.afterWrite()
+	}
+	return rep, err
+}
+
+// SFTPPickFolder ouvre le sélecteur de dossier natif (source « fichiers » d'un dépôt). Renvoie le
+// chemin choisi (vide si annulé).
+func (a *App) SFTPPickFolder() (string, error) {
+	if err := a.ready(); err != nil {
+		return "", err
+	}
+	if a.ctx == nil {
+		return "", nil
+	}
+	return wailsrt.OpenDirectoryDialog(a.ctx, wailsrt.OpenDialogOptions{Title: "Dossier à déposer (maquette)"})
+}
+
+// SFTPPickKeyFile ouvre le sélecteur de fichier pour choisir une clé privée SSH (ajout d'une connexion
+// par clé). Renvoie le chemin choisi (vide si annulé).
+func (a *App) SFTPPickKeyFile() (string, error) {
+	if err := a.ready(); err != nil {
+		return "", err
+	}
+	if a.ctx == nil {
+		return "", nil
+	}
+	return wailsrt.OpenFileDialog(a.ctx, wailsrt.OpenDialogOptions{Title: "Clé privée SSH"})
+}
+
+// SFTPReadKeyFile lit le CONTENU d'un fichier de clé privée que l'humain vient de choisir en fenêtre
+// (pour AddSFTP, auth=key). Le contenu n'est utilisé que le temps de la connexion, puis chiffré au
+// trousseau par le cœur — il n'est jamais conservé côté interface. Plafonné (une clé SSH est petite).
+func (a *App) SFTPReadKeyFile(path string) (string, error) {
+	if err := a.ready(); err != nil {
+		return "", err
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if fi.Size() > 1<<20 { // 1 Mio : une clé privée SSH est bien plus petite
+		return "", errSFTPKeyTooBig
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+var errSFTPKeyTooBig = errors.New("fichier de clé trop volumineux (une clé privée SSH fait quelques Ko)")

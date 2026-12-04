@@ -724,6 +724,12 @@ ul.cmts code { color: var(--accent); margin-right: 6px; font-family: var(--font-
 .conn-logo-forgejo { background: #ff6600; }
 .conn-logo-nextcloud { background: #0082c9; }
 .conn-logo-kdrive { background: #0098ff; }
+.conn-logo-sftp { background: #3b5b8c; }
+/* Vue « Dépôt SFTP » : onglets de connexion + en-tête de l'arborescence parcourue. */
+.sftp-tabs { margin-bottom: var(--sp-3); flex-wrap: wrap; }
+.sftp-browse-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-2); }
+.sftp-xp { min-height: 120px; }
+.sftp-report:not(:empty) { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
 /* Pastille d'état répétée sur chaque carte (même langage que le header) : point coloré + libellé. */
 .conn-status { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); font-weight: 700; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-soft); }
 .conn-status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }

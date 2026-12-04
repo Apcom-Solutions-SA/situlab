@@ -17,6 +17,7 @@ import (
 	"situlab/internal/forgejo"
 	"situlab/internal/gitx"
 	"situlab/internal/ipc"
+	"situlab/internal/sftp"
 	"situlab/internal/webdav"
 )
 
@@ -704,6 +705,44 @@ func (r *remote) CloudPolicy(cloud, path string) (map[string]string, error) {
 	var m map[string]string
 	err := r.call(daemon.OpCloudPolicy, daemon.Args{Cloud: cloud, Path: path}, &m)
 	return m, err
+}
+
+// --- Dépôts SFTP (v1.22) ---
+
+func (r *remote) SFTPConns() ([]config.SFTPConn, error) {
+	var x []config.SFTPConn
+	err := r.call(daemon.OpSFTPList, daemon.Args{}, &x)
+	return x, err
+}
+
+func (r *remote) AddSFTP(name, host string, port int, user, auth, rootDir, secret, passphrase string) error {
+	return r.call(daemon.OpSFTPAdd, daemon.Args{Name: name, Host: host, Port: port, User: user, Auth: auth, RootDir: rootDir, Password: secret, Passphrase: passphrase}, nil)
+}
+
+func (r *remote) RemoveSFTP(name string) error {
+	return r.call(daemon.OpSFTPRemove, daemon.Args{Name: name}, nil)
+}
+
+func (r *remote) SetDefaultSFTP(name string) error {
+	return r.call(daemon.OpSFTPDefault, daemon.Args{Name: name}, nil)
+}
+
+func (r *remote) SFTPList(conn, dir string) ([]sftp.Entry, error) {
+	var x []sftp.Entry
+	err := r.call(daemon.OpSFTPLs, daemon.Args{SFTP: conn, Path: dir}, &x)
+	return x, err
+}
+
+func (r *remote) SFTPPlan(conn, remoteDir, srcKind, srcPath, srcRef, onExist string) (*core.SFTPDepositReport, error) {
+	var rep core.SFTPDepositReport
+	err := r.call(daemon.OpSFTPPlan, daemon.Args{SFTP: conn, RemoteDir: remoteDir, SrcKind: srcKind, SrcPath: srcPath, SrcRef: srcRef, OnExist: onExist}, &rep)
+	return &rep, err
+}
+
+func (r *remote) SFTPDeposit(conn, remoteDir, srcKind, srcPath, srcRef, onExist string) (*core.SFTPDepositReport, error) {
+	var rep core.SFTPDepositReport
+	err := r.call(daemon.OpSFTPDeposit, daemon.Args{SFTP: conn, RemoteDir: remoteDir, SrcKind: srcKind, SrcPath: srcPath, SrcRef: srcRef, OnExist: onExist}, &rep)
+	return &rep, err
 }
 
 // --- Sauvegardes git → cloud (v1.10) ---

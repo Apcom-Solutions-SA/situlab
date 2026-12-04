@@ -11,7 +11,7 @@ async function renderSettings() {
   ];
   // « Agent IA » est sorti des Réglages (v1.17) → entrée du menu principal (voir renderAssistantIA).
   // « Aide » est entrée dans les Réglages (v1.17) → onglet ci-dessous, à la place de l'entrée de menu.
-  const navItems = [["secu", `${ico("lock", 15)} Compte & sécurité`], ["conn", `${ico("link", 15)} Connexions git`], ["cloud", `${ico("cloud", 15)} Connexions cloud`], ["app", `${ico("palette", 15)} Apparence`], ["modules", `${ico("puzzle", 15)} Modules`],
+  const navItems = [["secu", `${ico("lock", 15)} Compte & sécurité`], ["conn", `${ico("link", 15)} Connexions git`], ["cloud", `${ico("cloud", 15)} Connexions cloud`], ["sftp", `${ico("upload", 15)} Connexions SFTP`], ["app", `${ico("palette", 15)} Apparence`], ["modules", `${ico("puzzle", 15)} Modules`],
     ["diag", `${ico("activity", 15)} Diagnostic`], ["journal", `${ico("activity", 15)} Journaux`], ["help", `${ico("help", 15)} Aide`], ["about", `${ico("info", 15)} À propos`]];
   let setTab = "secu";
   try { setTab = localStorage.getItem("situlab.settab") || "secu"; } catch (_) {}
@@ -77,6 +77,12 @@ async function renderSettings() {
       <div class="set-sec-d">Vos clouds de fichiers souverains (Nextcloud, kDrive) qui portent le <b>CORPUS</b>. Ici vous les ajoutez, réglez l'accès de l'IA et le retirez ; l'exploration des fichiers se fait dans l'onglet CORPUS.</div>
       <div id="sc-cloud-list"><div class="skeleton"></div></div>
       <button class="btn btn-ghost btn-sm" id="sc-add-cloud" style="margin-top:10px">${ico("plus", 14)} Connecter un cloud</button>
+    </section>
+
+    <section class="set-sec set-panel" data-panel="sftp"><div class="set-sec-h">${ico("upload", 15)} Connexions SFTP</div>
+      <div class="set-sec-d">Vos serveurs SFTP de <b>publication</b> (déposer des maquettes HTML en ligne, sans dépôt git). Ici vous les ajoutez, les modifiez et les retirez ; le <b>parcours</b> de l'arborescence et le <b>dépôt</b> se font dans la vue <b>${ico("upload", 13)} Dépôt SFTP</b>. SFTP seul, jamais de FTP en clair ; secret chiffré par votre PIN.</div>
+      <div id="sc-sftp-list"><div class="skeleton"></div></div>
+      <button class="btn btn-ghost btn-sm" id="sc-add-sftp" style="margin-top:10px">${ico("plus", 14)} Connecter un serveur SFTP</button>
     </section>
 
     <section class="set-sec set-panel" data-panel="app"><div class="set-sec-h">${ico("palette", 15)} Apparence &amp; affichage</div>
@@ -177,8 +183,10 @@ async function renderSettings() {
   if (el("go-git")) el("go-git").onclick = () => navTo("git");
   // Chapitre « Connexions cloud » : liste + admin (réutilise les tunnels CORPUS avec retour Réglages).
   renderSettingsClouds();
+  renderSettingsSFTP();
   renderJournalPanel();
   if (el("sc-add-cloud")) el("sc-add-cloud").onclick = () => addCloudModal(renderSettings);
+  if (el("sc-add-sftp")) el("sc-add-sftp").onclick = () => addSFTPModal(renderSettings);
   // Export / import de la configuration (P18).
   if (el("cfgbk-create")) {
     const cbErr = (e) => { if (isLocked(e)) return handleLock(); const er = el("cfgbk-e"); if (er) { er.textContent = cleanErr(e); er.classList.remove("hidden"); } };

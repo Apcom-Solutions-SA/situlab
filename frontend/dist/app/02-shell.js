@@ -201,9 +201,10 @@ function healthTone(bad, total) {
 }
 
 function healthLabel(kind, tone, bad, total) {
-  if (tone === "green") return (kind === "git" ? "Git" : "Cloud") + " ✓";
-  if (tone === "red") return (kind === "git" ? "Git" : "Cloud") + " ✗";
-  return (kind === "git" ? "Git" : "Cloud") + " " + (total - bad) + "/" + total;
+  const name = kind === "git" ? "Git" : kind === "sftp" ? "SFTP" : "Cloud";
+  if (tone === "green") return name + " ✓";
+  if (tone === "red") return name + " ✗";
+  return name + " " + (total - bad) + "/" + total;
 }
 
 // Cache court de la santé cloud (perf 1.17) : App().CloudHealth() teste chaque cloud par le réseau, et
@@ -222,6 +223,21 @@ async function cloudHealthCached(force) {
   return _clHealth.inflight;
 }
 function invalidateCloudHealth() { _clHealth = { at: 0, data: null, inflight: null }; }
+
+// Cache court de la santé SFTP (cycle 1.22), même modèle que le cloud : plusieurs vues réclament la
+// pastille en rafale (en-tête + Réglages). On mutualise quelques secondes et on dédoublonne les appels.
+let _sfHealth = { at: 0, data: null, inflight: null };
+const SFTP_HEALTH_TTL = 15000;
+async function sftpHealthCached(force) {
+  if (!force && _sfHealth.data && (Date.now() - _sfHealth.at) < SFTP_HEALTH_TTL) return _sfHealth.data;
+  if (_sfHealth.inflight) return _sfHealth.inflight;
+  _sfHealth.inflight = App().SFTPHealth().then((d) => {
+    _sfHealth = { at: Date.now(), data: d || [], inflight: null };
+    return _sfHealth.data;
+  }).catch((e) => { _sfHealth.inflight = null; throw e; });
+  return _sfHealth.inflight;
+}
+function invalidateSFTPHealth() { _sfHealth = { at: 0, data: null, inflight: null }; }
 
 let healthBusy = false;
 async function updateHealth() {
@@ -251,6 +267,21 @@ async function updateHealth() {
       cloudTone = cloudTotal ? "idle" : "none";
     }
 
+    // SFTP : test best-effort de chaque connexion de publication (même logique que le cloud).
+    let sftpTone = "none", sftpBad = 0, sftpTotal = 0;
+    try {
+      const h = await sftpHealthCached();
+      sftpTotal = (h || []).length;
+      sftpBad = (h || []).filter((c) => !c.ok).length;
+      sftpTone = healthTone(sftpBad, sftpTotal);
+    } catch (e) {
+      // Session verrouillée (secret indisponible) : on compte quand même les connexions (lecture config,
+      // sans secret) pour afficher ⏳ s'il y en a.
+      const conns = await App().SFTPConns().catch(() => state._settingsSFTP || []);
+      sftpTotal = (conns || []).length;
+      sftpTone = sftpTotal ? "idle" : "none";
+    }
+
     const pills = [];
     if (gitTone !== "none") {
       pills.push(`<button class="hpill ${gitTone}" id="hp-git" title="${gitTone === "green" ? "Toutes les connexions git sont OK" : gitTone === "red" ? "Toutes les connexions git sont déconnectées" : "Certaines connexions git sont déconnectées"}"><span class="hp-dot"></span>${esc(healthLabel("git", gitTone, gitBad, gitTotal))}</button>`);
@@ -259,6 +290,11 @@ async function updateHealth() {
       pills.push(`<button class="hpill idle" id="hp-cloud" title="Déverrouillez pour vérifier vos clouds"><span class="hp-dot"></span>Cloud ⏳</button>`);
     } else if (cloudTone !== "none") {
       pills.push(`<button class="hpill ${cloudTone}" id="hp-cloud" title="${cloudTone === "green" ? "Tous les clouds sont joignables" : cloudTone === "red" ? "Aucun cloud n'est joignable" : "Certains clouds ne sont pas joignables"}"><span class="hp-dot"></span>${esc(healthLabel("cloud", cloudTone, cloudBad, cloudTotal))}</button>`);
+    }
+    if (sftpTone === "idle") {
+      pills.push(`<button class="hpill idle" id="hp-sftp" title="Déverrouillez pour vérifier vos serveurs SFTP"><span class="hp-dot"></span>SFTP ⏳</button>`);
+    } else if (sftpTone !== "none") {
+      pills.push(`<button class="hpill ${sftpTone}" id="hp-sftp" title="${sftpTone === "green" ? "Tous les serveurs SFTP sont joignables" : sftpTone === "red" ? "Aucun serveur SFTP n'est joignable" : "Certains serveurs SFTP ne sont pas joignables"}"><span class="hp-dot"></span>${esc(healthLabel("sftp", sftpTone, sftpBad, sftpTotal))}</button>`);
     }
     // Pastille d'ALERTE « à appairer » : orange, visible dès qu'un dépôt attend d'être appairé.
     const np = state.pendingPairings || 0;
@@ -270,6 +306,8 @@ async function updateHealth() {
     if (hg) hg.onclick = () => healthReconnect("git", gitTone);
     const hc = el("hp-cloud");
     if (hc) hc.onclick = () => healthReconnect("cloud", cloudTone);
+    const hs = el("hp-sftp");
+    if (hs) hs.onclick = () => healthReconnect("sftp", sftpTone);
     const hpp = el("hp-pair");
     if (hpp) hpp.onclick = () => navTo("organize");
   } finally {
@@ -284,6 +322,10 @@ function healthReconnect(kind, tone) {
   if (kind === "git") {
     state.settabTarget = "conn";
     if (tone !== "green") toast("On vous emmène reconnecter vos serveurs git", "info");
+    navTo("settings");
+  } else if (kind === "sftp") {
+    state.settabTarget = "sftp";
+    if (tone !== "green") toast("On vous emmène gérer vos connexions SFTP", "info");
     navTo("settings");
   } else {
     state.settabTarget = "cloud";
@@ -403,6 +445,7 @@ function render() {
   else if (state.view === "kernel") renderKernel();
   else if (state.view === "spokes") renderSpokes();
   else if (state.view === "backup") renderBackup();
+  else if (state.view === "sftp") renderSFTP();
   else if (state.view === "bkjournal") renderBkJournal();
   else if (state.view === "ia") renderAssistantIA();
   else if (state.view === "project") renderProject(state.projectName);

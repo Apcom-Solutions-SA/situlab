@@ -57,6 +57,18 @@ type Args struct {
 	Content string `json:"content,omitempty"` // cloud.write : contenu texte à écrire
 	Local   string `json:"local,omitempty"`   // cloud.upload : chemin local source ; cloud.get/download : destination locale
 	Dest    string `json:"dest,omitempty"`    // backup.add : dossier cloud de destination
+	// Dépôts SFTP (v1.22)
+	SFTP       string `json:"sftp,omitempty"`       // nom de la connexion SFTP
+	Host       string `json:"host,omitempty"`       // sftp.add : hôte du serveur
+	Port       int    `json:"port,omitempty"`       // sftp.add : port (défaut 22)
+	Auth       string `json:"auth,omitempty"`       // sftp.add : password | key
+	RootDir    string `json:"root_dir,omitempty"`   // sftp.add : dossier racine distant
+	Passphrase string `json:"passphrase,omitempty"` // sftp.add (auth=key) : phrase de la clé privée
+	SrcKind    string `json:"src_kind,omitempty"`   // sftp.deposit : files | git
+	SrcPath    string `json:"src_path,omitempty"`   // sftp.deposit : dossier local, dépôt git local ou URL
+	SrcRef     string `json:"src_ref,omitempty"`    // sftp.deposit (git) : branche/tag/commit
+	OnExist    string `json:"on_exist,omitempty"`   // sftp.deposit : newer | overwrite | skip
+	RemoteDir  string `json:"remote_dir,omitempty"` // sftp.deposit : dossier distant de destination
 }
 
 // Status est l'état renvoyé par OpStatus.

@@ -723,9 +723,44 @@ func (d *Daemon) dispatch(op string, a Args) (any, error) {
 	case OpJournalClear:
 		return nil, d.svc.JournalClear()
 
+	// --- Dépôts SFTP (v1.22) ---
+	case OpSFTPList:
+		return d.svc.SFTPConns(), nil // noms/hôtes, aucun secret
+	case OpSFTPAdd:
+		if err := d.ensureUnlocked(); err != nil {
+			return nil, err
+		}
+		return nil, d.svc.AddSFTP(a.Name, a.Host, a.Port, a.User, a.Auth, a.RootDir, a.Password, a.Passphrase)
+	case OpSFTPRemove:
+		return nil, d.svc.RemoveSFTP(a.Name)
+	case OpSFTPDefault:
+		return nil, d.svc.SetDefaultSFTP(a.Name)
+	case OpSFTPLs:
+		return d.withSession(func() (any, error) {
+			return d.svc.SFTPList(a.SFTP, a.Path)
+		})
+	case OpSFTPPlan:
+		return d.withSession(func() (any, error) {
+			return d.svc.SFTPPlan(a.SFTP, a.RemoteDir, sftpSourceOf(a), a.OnExist)
+		})
+	case OpSFTPDeposit:
+		// Publication en ligne : PIN TOUJOURS (geste sensible). L'agent prépare, l'humain débloque.
+		intent := clampIntent(a.Intent)
+		reason := "Autoriser le dépôt SFTP vers « " + a.SFTP + ":" + a.RemoteDir + " »"
+		pin, err := d.writePIN(reason, nil, "push", intent)
+		if err != nil {
+			return nil, err
+		}
+		return d.svc.SFTPDeposit(a.SFTP, a.RemoteDir, sftpSourceOf(a), a.OnExist, pin)
+
 	default:
 		return nil, errors.New("opération inconnue : " + op)
 	}
+}
+
+// sftpSourceOf construit la source de dépôt SFTP (fichiers ou git) depuis les Args.
+func sftpSourceOf(a Args) core.SFTPSource {
+	return core.SFTPSource{Kind: a.SrcKind, Path: a.SrcPath, Ref: a.SrcRef}
 }
 
 // targetOf résume la cible d'une opération pour le journal : dépôt distant, chemin local, ou nom.
@@ -737,6 +772,8 @@ func targetOf(a Args) string {
 		return a.Path
 	case a.Cloud != "":
 		return a.Cloud
+	case a.SFTP != "":
+		return a.SFTP
 	case a.Name != "":
 		return a.Name
 	default:

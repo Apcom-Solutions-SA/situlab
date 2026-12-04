@@ -6,7 +6,7 @@
 # courses (-race) sur une MATRICE 3 OS (Linux, Windows, macOS) + smoke CLI par OS
 # (chemins, socket, invocation git, bindings fenêtre compilés partout).
 #
-# Toolchain : Go 1.27.4 (plancher = directive go.mod ; corrige GO-2026-6809 crypto/x509 et GO-2026-6859 net/http).
+# Toolchain : Go 1.27.4 (plancher = directive go.mod ; corrige GO-2026-6809 crypto/x509 + GO-2026-6859 net/http).
 # ─────────────────────────────────────────────────────────────────────────────
 name: ci
 

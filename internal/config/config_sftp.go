@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 APCOM Solutions SA
+
+package config
+
+import (
+	"path"
+	"strings"
+)
+
+// --- Dépôts SFTP (v1.22) --------------------------------------------------------------------
+// SituLab se branche à des serveurs SFTP (SSH File Transfer) pour DÉPOSER des arborescences de
+// fichiers — typiquement des maquettes HTML autonomes (ou les fichiers d'un spoke) — et les rendre
+// disponibles en ligne. À la différence des clouds CORPUS (contenu dense lu à la demande), un dépôt
+// SFTP est une CIBLE DE PUBLICATION : on y envoie des fichiers.
+//
+// Doctrine : SFTP SEUL (jamais de FTP en clair — identifiants et données passeraient en clair, contre
+// la souveraineté). La clé d'hôte est VÉRIFIÉE (empreinte SHA256 mémorisée à la première connexion,
+// « trust on first use » — équivalent known_hosts) : une clé d'hôte qui change coupe la connexion
+// (anti-MITM). Aucun secret ici : le mot de passe (ou la clé privée + sa phrase) est chiffré au
+// trousseau sous l'id « sftp/<Name> », comme un jeton git. Le dépôt (écriture) passe TOUJOURS par le
+// PIN de l'humain (publication en ligne = geste sensible), jamais contournable par l'agent.
+
+// Méthodes d'authentification SFTP reconnues.
+const (
+	SFTPAuthPassword = "password" // mot de passe du compte SSH (défaut)
+	SFTPAuthKey      = "key"      // clé privée SSH (PEM), éventuellement protégée par une phrase
+)
+
+// SFTPDefaultPort est le port SSH par défaut.
+const SFTPDefaultPort = 22
+
+// SFTPConn décrit une connexion à un serveur SFTP. Aucun secret : le mot de passe ou la clé privée
+// vit, chiffré, au trousseau (id « sftp/<Name> »).
+type SFTPConn struct {
+	Name    string `json:"name"`
+	Host    string `json:"host"`               // SFTP : hôte ; WebDAV : URL de base (https://…/dav/)
+	Port    int    `json:"port,omitempty"`     // SFTP : défaut 22 (ignoré en WebDAV)
+	User    string `json:"user"`
+	Auth    string `json:"auth,omitempty"`     // "password" (défaut) | "key" (SFTP seul)
+	RootDir string `json:"root_dir,omitempty"` // dossier racine distant (préfixe) ; défaut "/" (WebDAV : relatif à l'URL)
+	HostKey string `json:"host_key,omitempty"` // SFTP : empreinte SHA256 TOFU (vide en WebDAV)
+	Proto   string `json:"proto,omitempty"`    // "" | "sftp" (défaut) | "webdav"
+	Default bool   `json:"default,omitempty"`
+}
+
+// IsWebDAV : connexion de dépôt via WebDAV/HTTPS (alternative au SFTP qui passe les VPN
+// restrictifs). Reconnue par le champ Proto ou par une URL http(s) dans Host.
+func (c SFTPConn) IsWebDAV() bool {
+	return c.Proto == "webdav" ||
+		strings.HasPrefix(strings.ToLower(c.Host), "http://") ||
+		strings.HasPrefix(strings.ToLower(c.Host), "https://")
+}
+
+// EffectivePort renvoie le port effectif (22 par défaut).
+func (c SFTPConn) EffectivePort() int {
+	if c.Port <= 0 || c.Port > 65535 {
+		return SFTPDefaultPort
+	}
+	return c.Port
+}
+
+// AuthMethod renvoie la méthode d'auth effective (password par défaut).
+func (c SFTPConn) AuthMethod() string {
+	if c.Auth == SFTPAuthKey {
+		return SFTPAuthKey
+	}
+	return SFTPAuthPassword
+}
+
+// EffectiveRoot renvoie le dossier racine normalisé (POSIX, slash initial, « / » par défaut).
+func (c SFTPConn) EffectiveRoot() string {
+	r := strings.TrimSpace(c.RootDir)
+	if r == "" {
+		return "/"
+	}
+	return SFTPCleanPath(r)
+}
+
+// ResolveRemote compose un chemin distant ABSOLU à partir du dossier racine de la connexion et d'un
+// chemin fourni par l'appelant. Un chemin ABSOLU est pris tel quel (ancré à la racine du serveur :
+// c'est l'humain qui le choisit explicitement). Un chemin RELATIF est EMPRISONNÉ sous RootDir : tout
+// « .. » qui tenterait de remonter au-dessus de la racine est neutralisé avant la jonction — un agent
+// ne peut pas déposer hors du dossier racine en glissant des « ../ ».
+func (c SFTPConn) ResolveRemote(p string) string {
+	p = strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
+	if strings.HasPrefix(p, "/") {
+		return SFTPCleanPath(p)
+	}
+	jailed := path.Clean("/" + p) // "/../../x" → "/x" : neutralise la remontée
+	return SFTPCleanPath(path.Join(c.EffectiveRoot(), jailed))
+}
+
+// SFTPCleanPath normalise un chemin distant : POSIX, slash initial, sans slash final, « .. » résolu.
+func SFTPCleanPath(p string) string {
+	p = strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	p = path.Clean(p)
+	if p != "/" {
+		p = strings.TrimRight(p, "/")
+	}
+	return p
+}
+
+// FindSFTP renvoie la connexion SFTP par nom (insensible à la casse), ou nil.
+func (c *Config) FindSFTP(name string) *SFTPConn {
+	for i := range c.SFTPConns {
+		if eqName(c.SFTPConns[i].Name, name) {
+			return &c.SFTPConns[i]
+		}
+	}
+	return nil
+}
+
+// DefaultSFTP renvoie la connexion SFTP par défaut (ou la première, ou nil).
+func (c *Config) DefaultSFTP() *SFTPConn {
+	for i := range c.SFTPConns {
+		if c.SFTPConns[i].Default {
+			return &c.SFTPConns[i]
+		}
+	}
+	if len(c.SFTPConns) > 0 {
+		return &c.SFTPConns[0]
+	}
+	return nil
+}
+
+// ResolveSFTP sélectionne une connexion SFTP par nom ; nom vide => connexion par défaut.
+func (c *Config) ResolveSFTP(name string) *SFTPConn {
+	if name == "" {
+		return c.DefaultSFTP()
+	}
+	return c.FindSFTP(name)
+}
+
+// SetDefaultSFTP marque une connexion SFTP comme défaut (et démarque les autres).
+func (c *Config) SetDefaultSFTP(name string) bool {
+	found := false
+	for i := range c.SFTPConns {
+		if eqName(c.SFTPConns[i].Name, name) {
+			c.SFTPConns[i].Default = true
+			found = true
+		} else {
+			c.SFTPConns[i].Default = false
+		}
+	}
+	return found
+}
+
+// RemoveSFTP supprime une connexion SFTP (insensible à la casse). Renvoie le nom réel supprimé (pour
+// retirer le secret du trousseau avec la bonne casse) et un booléen de succès.
+func (c *Config) RemoveSFTP(name string) (string, bool) {
+	out := c.SFTPConns[:0]
+	removed, wasDefault := "", false
+	for _, sc := range c.SFTPConns {
+		if eqName(sc.Name, name) {
+			removed, wasDefault = sc.Name, sc.Default
+			continue
+		}
+		out = append(out, sc)
+	}
+	c.SFTPConns = out
+	if removed == "" {
+		return "", false
+	}
+	if wasDefault && len(c.SFTPConns) > 0 {
+		c.SFTPConns[0].Default = true
+	}
+	return removed, true
+}

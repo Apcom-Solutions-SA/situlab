@@ -2,6 +2,40 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.0] — à paraître
+
+Version mineure : publication de fichiers par **SFTP**. SituLab se branche désormais à des serveurs SFTP
+pour y déposer des arborescences de fichiers (une maquette HTML autonome, un dossier avec assets, ou
+l'arbre d'un dépôt git) et les rendre disponibles en ligne, sans exiger qu'un dépôt git existe.
+
+### Ajouté
+
+- **Dépôts SFTP.** Nouvelle entrée de menu « Dépôt SFTP » (entre « Dépôts git » et « Réglages ») et même
+  surface sur les trois accès (fenêtre, CLI `situlab sftp`, MCP `sftp_*`). On connecte un serveur, on
+  **parcourt** son arborescence (taille et date de chaque fichier côté serveur), et on **dépose** des
+  fichiers. SFTP seul : jamais de FTP en clair (souveraineté). La clé d'hôte est vérifiée (empreinte
+  mémorisée à la première connexion, refus si elle change ensuite). Le secret (mot de passe ou clé privée
+  SSH) est chiffré au trousseau par le PIN, comme un jeton git.
+- **Deux sources de dépôt.** Des **fichiers physiques** (un dossier local), ou **depuis un dépôt git** :
+  l'arbre d'un ref (branche, tag, commit) d'un dépôt local déjà cloné, ou d'une URL publique. Seuls les
+  fichiers suivis sont déposés (jamais `.git`, jamais un fichier ignoré).
+- **Gestion de l'existant + prévisualisation.** À chaque dépôt, choix de la stratégie si le fichier
+  distant existe déjà : déposer si la source est plus récente (défaut), écraser systématiquement, ou ne
+  jamais écraser. Une prévisualisation (plan, `sftp plan` / `--dry-run`) annonce les fichiers créés,
+  écrasés et ignorés **avec les dates** avant toute écriture. Un dépôt ne supprime jamais les fichiers
+  distants absents de la source.
+
+### Sécurité
+
+- **Le dépôt est une écriture → PIN de l'humain, toujours.** Publier des fichiers en ligne est un geste
+  sensible : l'agent (CLI/MCP) prépare un dépôt, l'humain le débloque par son PIN dans la fenêtre. Le PIN
+  ne transite jamais par le socket. L'empreinte de la clé d'hôte et l'hôte de destination entrent dans la
+  signature d'intégrité de la politique (anti-redirection du secret, anti-MITM silencieux).
+
+### Chantier interne
+
+- **Toolchain Go 1.27.4** reportée dans le cycle 1.22 (solde `GO-2026-6859`, porte govulncheck) :
+  `go.mod`, `ci.yml` et `release.yml` alignés.
 ## [1.21.3] — 2026-11-12
 
 Version de correction : lisibilité et découvrabilité de la liste des cibles dans « Dire bonjour à mon agent ».

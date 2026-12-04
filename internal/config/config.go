@@ -78,7 +78,10 @@ type Config struct {
 	// Clouds de fichiers souverains (CORPUS) et plans de sauvegarde git→cloud (v1.10).
 	FileClouds []FileCloud  `json:"file_clouds,omitempty"`
 	Backups    []BackupPlan `json:"backups,omitempty"`
-	BackupRuns []BackupRun  `json:"backup_runs,omitempty"` // journal des sauvegardes (v1.14), plafonné
+	// Dépôts SFTP (v1.22) : serveurs de PUBLICATION de fichiers (maquettes HTML autonomes, fichiers
+	// d'un spoke). Aucun secret : le mot de passe / la clé privée vit, chiffré, au trousseau.
+	SFTPConns  []SFTPConn  `json:"sftp_conns,omitempty"`
+	BackupRuns []BackupRun `json:"backup_runs,omitempty"` // journal des sauvegardes (v1.14), plafonné
 	// KERNEL (v1.11) : dépôts-mémoire désignés. ActiveKernel = nom du KERNEL courant.
 	Kernels      []Kernel `json:"kernels,omitempty"`
 	ActiveKernel string   `json:"active_kernel,omitempty"`
@@ -158,11 +161,25 @@ func (c *Config) SecurityDigest() []byte {
 		cs = append(cs, cloudPol{strings.ToLower(strings.TrimSpace(fc.Name)), strings.TrimSpace(fc.Kind), strings.TrimSpace(fc.AccessMethod()), strings.TrimSpace(fc.DriveID), strings.TrimSpace(fc.URL), strings.TrimSpace(fc.User), a, d, fc.PINPolicy, pp})
 	}
 	sort.Slice(cs, func(a, b int) bool { return cs[a].Name < cs[b].Name })
+	type sftpPol struct {
+		Name string `json:"n"`
+		Host string `json:"h"` // DESTINATION du secret (mot de passe/clé) : doit être intègre (anti-redirection)
+		Port int    `json:"po"`
+		User string `json:"us"`
+		Auth string `json:"a"`
+		Key  string `json:"k"` // empreinte de la clé d'hôte acceptée : signée, sinon un MITM accepté silencieusement
+	}
+	ss := make([]sftpPol, 0, len(c.SFTPConns))
+	for _, sc := range c.SFTPConns {
+		ss = append(ss, sftpPol{strings.ToLower(strings.TrimSpace(sc.Name)), strings.ToLower(strings.TrimSpace(sc.Host)), sc.EffectivePort(), strings.TrimSpace(sc.User), sc.AuthMethod(), strings.TrimSpace(sc.HostKey)})
+	}
+	sort.Slice(ss, func(a, b int) bool { return ss[a].Name < ss[b].Name })
 	payload := struct {
 		I  []instPol  `json:"i"`
 		C  []cloudPol `json:"c"`
+		S  []sftpPol  `json:"s"`
 		RO bool       `json:"ro"`
-	}{is, cs, c.ReadOnly}
+	}{is, cs, ss, c.ReadOnly}
 	b, _ := json.Marshal(payload)
 	h := sha256.Sum256(b)
 	return h[:]

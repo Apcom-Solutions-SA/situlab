@@ -149,6 +149,16 @@ const (
 	OpSpokeContents = "spoke.contents"
 	OpSpokePull     = "spoke.pull"
 	OpSpokeSave     = "spoke.save"
+	// Dépôts SFTP (v1.22) : serveurs de PUBLICATION de fichiers. Connexion (add/remove/default/list) +
+	// exploration (ls, lecture) + PLAN (dry-run, lecture) + DÉPÔT (écriture → PIN TOUJOURS : publication
+	// en ligne). Le secret est chiffré au trousseau ; la clé d'hôte est vérifiée (TOFU).
+	OpSFTPList    = "sftp.list"    // connexions SFTP (sans secret)
+	OpSFTPAdd     = "sftp.add"     // connecter un serveur (session requise ; clé d'hôte mémorisée)
+	OpSFTPRemove  = "sftp.remove"  // retirer une connexion (et son secret)
+	OpSFTPDefault = "sftp.default" // connexion par défaut
+	OpSFTPLs      = "sftp.ls"      // contenu d'un dossier distant (taille + date)
+	OpSFTPPlan    = "sftp.plan"    // plan d'un dépôt (dry-run : créés/écrasés/ignorés, sans écrire)
+	OpSFTPDeposit = "sftp.deposit" // déposer des fichiers (écriture → PIN)
 	// Journal local des opérations (1.20) : lecture + réglage du niveau + purge. Pas de PIN (réglage
 	// local, aucun secret). journal.level sans valeur = lecture du niveau courant.
 	OpJournalRead  = "journal.read"

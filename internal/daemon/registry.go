@@ -76,6 +76,10 @@ var opRegistry = map[string]opMeta{
 	OpCloudWrite:  {write: true},
 	OpCloudDelete: {write: true},
 
+	// Dépôt SFTP (v1.22) : publication de fichiers en ligne. PIN TOUJOURS (géré explicitement dans le
+	// dispatch, writePIN direct) ; write=true pour le reverrouillage-après-écriture + le signal.
+	OpSFTPDeposit: {write: true, action: config.ActionPush, label: "push"},
+
 	// Non-write mais change l'état git local (nouveau dépôt suivi) → signal de rafraîchissement.
 	OpClone: {mutatesGit: true},
 }

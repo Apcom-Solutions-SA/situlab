@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 APCOM Solutions SA
+
+package cli
+
+import (
+	"fmt"
+	"os"
+
+	"situlab/internal/core"
+
+	"github.com/spf13/cobra"
+)
+
+// renderSFTPReport affiche le bilan d'un plan/dépôt SFTP en texte : récap + une ligne par fichier.
+func renderSFTPReport(cmd *cobra.Command, rep *core.SFTPDepositReport) {
+	w := cmd.OutOrStdout()
+	mode := "DÉPÔT"
+	if rep.DryRun {
+		mode = "PLAN (simulation, rien n'est écrit)"
+	}
+	fmt.Fprintf(w, "%s — %s vers %s:%s\n", mode, rep.Source, rep.Conn, rep.RemoteDir)
+	fmt.Fprintf(w, "%d fichier(s) : %d créé(s), %d écrasé(s), %d ignoré(s)\n", rep.Total, rep.Created, rep.Overwritten, rep.Skipped)
+	for _, op := range rep.Ops {
+		when := ""
+		if !op.RemoteMod.IsZero() {
+			when = "  (distant : " + op.RemoteMod.Format("2006-01-02 15:04") + ")"
+		}
+		fmt.Fprintf(w, "  %-9s %s%s\n", op.Action, op.Rel, when)
+	}
+}
+
+// cmdSFTP : dépôts SFTP — serveurs de PUBLICATION de fichiers (maquettes HTML autonomes, fichiers d'un
+// spoke). SFTP seul (jamais de FTP en clair). Parcourir = lecture ; déposer = écriture → PIN TOUJOURS
+// (publication en ligne). La source d'un dépôt : des fichiers physiques, ou l'arbre d'un dépôt git.
+func cmdSFTP() *cobra.Command {
+	c := &cobra.Command{Use: "sftp", Short: "Dépôts SFTP : publier des fichiers (maquettes HTML, arbre d'un spoke) sur un serveur"}
+
+	// --- add ---
+	var adHost, adUser, adAuth, adRoot, adPass, adKeyFile, adPassphrase string
+	var adPort int
+	add := &cobra.Command{
+		Use:   "add <nom>",
+		Short: "Connecte un serveur SFTP (session requise ; clé d'hôte mémorisée à la 1ʳᵉ connexion).",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			secret := adPass
+			if adAuth == "key" {
+				if adKeyFile == "" {
+					return fmt.Errorf("--keyfile requis pour l'authentification par clé")
+				}
+				b, err := os.ReadFile(adKeyFile)
+				if err != nil {
+					return fmt.Errorf("lecture de la clé privée impossible : %w", err)
+				}
+				secret = string(b)
+			} else if secret == "" {
+				p, err := promptSecret("Mot de passe SFTP pour " + adUser + " : ")
+				if err != nil {
+					return err
+				}
+				secret = p
+			}
+			if err := svc.AddSFTP(args[0], adHost, adPort, adUser, adAuth, adRoot, secret, adPassphrase); err != nil {
+				return err
+			}
+			return emit(cmd, map[string]string{"status": "ok", "sftp": args[0]}, func() {
+				fmt.Fprintf(cmd.OutOrStdout(), "Dépôt SFTP « %s » connecté (clé d'hôte mémorisée).\n", args[0])
+			})
+		},
+	}
+	add.Flags().StringVar(&adHost, "host", "", "hôte du serveur SFTP")
+	add.Flags().IntVar(&adPort, "port", 22, "port SSH")
+	add.Flags().StringVar(&adUser, "user", "", "identifiant SSH")
+	add.Flags().StringVar(&adAuth, "auth", "password", "authentification : password | key")
+	add.Flags().StringVar(&adRoot, "root", "/", "dossier racine distant (préfixe de tous les chemins)")
+	add.Flags().StringVar(&adPass, "password", "", "mot de passe (auth=password ; sinon demandé)")
+	add.Flags().StringVar(&adKeyFile, "keyfile", "", "fichier de clé privée SSH (auth=key)")
+	add.Flags().StringVar(&adPassphrase, "passphrase", "", "phrase de la clé privée (auth=key, si protégée)")
+
+	// --- list ---
+	list := &cobra.Command{
+		Use: "list", Short: "Liste les dépôts SFTP configurés", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cs, err := svc.SFTPConns()
+			if err != nil {
+				return err
+			}
+			return emit(cmd, cs, func() {
+				if len(cs) == 0 {
+					fmt.Fprintln(cmd.OutOrStdout(), "Aucun dépôt SFTP.")
+					return
+				}
+				for _, sc := range cs {
+					def := ""
+					if sc.Default {
+						def = " (défaut)"
+					}
+					fmt.Fprintf(cmd.OutOrStdout(), "%s — %s@%s:%d racine %s [%s]%s\n", sc.Name, sc.User, sc.Host, sc.EffectivePort(), sc.EffectiveRoot(), sc.AuthMethod(), def)
+				}
+			})
+		},
+	}
+
+	remove := &cobra.Command{
+		Use: "remove <nom>", Short: "Supprime un dépôt SFTP (et son secret)", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := svc.RemoveSFTP(args[0]); err != nil {
+				return err
+			}
+			return emit(cmd, map[string]string{"status": "ok"}, func() { fmt.Fprintf(cmd.OutOrStdout(), "Dépôt SFTP « %s » supprimé.\n", args[0]) })
+		},
+	}
+
+	def := &cobra.Command{
+		Use: "default <nom>", Short: "Définit le dépôt SFTP par défaut", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := svc.SetDefaultSFTP(args[0]); err != nil {
+				return err
+			}
+			return emit(cmd, map[string]string{"status": "ok"}, func() { fmt.Fprintf(cmd.OutOrStdout(), "Défaut : %s\n", args[0]) })
+		},
+	}
+
+	// --- ls ---
+	var lsConn string
+	ls := &cobra.Command{
+		Use: "ls [dossier]", Short: "Liste un dossier distant (taille + date de chaque fichier)", Args: cobra.RangeArgs(0, 1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			dir := "/"
+			if len(args) == 1 {
+				dir = args[0]
+			}
+			es, err := svc.SFTPList(lsConn, dir)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, es, func() {
+				for _, e := range es {
+					kind := "f"
+					if e.IsDir {
+						kind = "d"
+					}
+					fmt.Fprintf(cmd.OutOrStdout(), "%s  %10d  %s  %s\n", kind, e.Size, e.ModTime.Format("2006-01-02 15:04"), e.Path)
+				}
+			})
+		},
+	}
+	ls.Flags().StringVar(&lsConn, "conn", "", "dépôt SFTP (défaut : le dépôt par défaut)")
+
+	// Source + stratégie, partagés par plan et deposit.
+	addSourceFlags := func(cmd *cobra.Command, conn, fromFiles, fromGit, ref, onExist *string) {
+		cmd.Flags().StringVar(conn, "conn", "", "dépôt SFTP (défaut : le dépôt par défaut)")
+		cmd.Flags().StringVar(fromFiles, "from-files", "", "source : dossier local de fichiers à déposer")
+		cmd.Flags().StringVar(fromGit, "from-git", "", "source : dépôt git (chemin local déjà cloné, ou URL publique)")
+		cmd.Flags().StringVar(ref, "ref", "", "source git : branche/tag/commit (défaut HEAD)")
+		cmd.Flags().StringVar(onExist, "on-exist", "newer", "si le fichier distant existe : newer | overwrite | skip")
+	}
+	resolveSource := func(fromFiles, fromGit string) (kind, path string, err error) {
+		switch {
+		case fromFiles != "" && fromGit != "":
+			return "", "", fmt.Errorf("choisissez UNE source : --from-files OU --from-git")
+		case fromFiles != "":
+			return "files", fromFiles, nil
+		case fromGit != "":
+			return "git", fromGit, nil
+		default:
+			return "", "", fmt.Errorf("source requise : --from-files <dossier> ou --from-git <dépôt|url>")
+		}
+	}
+	// --- plan (dry-run) ---
+	var plConn, plFiles, plGit, plRef, plOn string
+	plan := &cobra.Command{
+		Use: "plan <dossier-distant>", Short: "Simule un dépôt (créés / écrasés / ignorés, avec les dates) — n'écrit rien", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			kind, src, err := resolveSource(plFiles, plGit)
+			if err != nil {
+				return err
+			}
+			rep, err := svc.SFTPPlan(plConn, args[0], kind, src, plRef, plOn)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, rep, func() { renderSFTPReport(cmd, rep) })
+		},
+	}
+	addSourceFlags(plan, &plConn, &plFiles, &plGit, &plRef, &plOn)
+
+	// --- deposit (écriture → PIN) ---
+	var dpConn, dpFiles, dpGit, dpRef, dpOn string
+	deposit := &cobra.Command{
+		Use: "deposit <dossier-distant>", Short: "Dépose les fichiers sur le serveur (PIN requis). Jamais de suppression distante.", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			kind, src, err := resolveSource(dpFiles, dpGit)
+			if err != nil {
+				return err
+			}
+			rep, err := svc.SFTPDeposit(dpConn, args[0], kind, src, dpRef, dpOn)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, rep, func() { renderSFTPReport(cmd, rep) })
+		},
+	}
+	addSourceFlags(deposit, &dpConn, &dpFiles, &dpGit, &dpRef, &dpOn)
+
+	c.AddCommand(add, list, remove, def, ls, plan, deposit)
+	return c
+}

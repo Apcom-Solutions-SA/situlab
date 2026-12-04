@@ -20,3 +20,4 @@ node_modules/
 # Binaires relais/box construits à la racine (le source est versionné)
 /situlab-relay
 /situlab-bridge
+/build/SituLab.exe
