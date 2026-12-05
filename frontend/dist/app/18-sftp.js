@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 APCOM Solutions SA
 //
-// Dépôts SFTP (v1.22) : publier des fichiers (maquettes HTML autonomes, un dossier avec assets, ou
-// l'arbre d'un dépôt git) sur un serveur SFTP, pour les rendre disponibles en ligne — sans exiger de
-// dépôt git. Deux surfaces dans la fenêtre :
-//   • RÉGLAGES ▸ « Connexions SFTP » : gérer les connexions (liste + modales), comme git et cloud.
-//   • Vue « Dépôt SFTP » : une connexion par onglet, l'arborescence distante parcourue dans
+// Dépôts WebDAV (v1.22) : publier des fichiers (maquettes HTML autonomes, un dossier avec assets, ou
+// l'arbre d'un dépôt git) sur un serveur WebDAV (HTTPS/443), pour les rendre disponibles en ligne —
+// sans exiger de dépôt git. Deux surfaces dans la fenêtre :
+//   • RÉGLAGES ▸ « Connexions WebDAV » : gérer les connexions (liste + modales), comme git et cloud.
+//   • Vue « Dépôt WebDAV » : une connexion par onglet, l'arborescence distante parcourue dans
 //     l'explorateur unique (mountExplorer, comme les fichiers git/CORPUS), et le dépôt sous PIN.
 // Parcourir = lecture ; déposer = écriture → PIN (publication en ligne).
 
@@ -27,12 +27,12 @@ function sftpFmtSize(n) {
   return (n / (1024 * 1024)).toFixed(1) + " Mo";
 }
 
-/* ======================= Vue « Dépôt SFTP » : parcourir + déposer ======================= */
+/* ======================= Vue « Dépôt WebDAV » : parcourir + déposer ======================= */
 
 async function renderSFTP() {
   const view = el("view");
-  view.innerHTML = pageHero("sftp", ico("upload", 26), "Dépôt SFTP",
-      "Publiez des fichiers sur un serveur (une maquette HTML autonome, un dossier avec assets, ou l'arbre d'un dépôt git) et rendez-les disponibles en ligne. SFTP seul — jamais de FTP en clair. Les dates affichées sont celles du serveur ; le dépôt se valide par votre PIN.",
+  view.innerHTML = pageHero("sftp", ico("upload", 26), "Dépôt WebDAV",
+      "Publiez des fichiers sur un serveur (une maquette HTML autonome, un dossier avec assets, ou l'arbre d'un dépôt git) et rendez-les disponibles en ligne. WebDAV sur HTTPS/443 : chiffré, VPN-friendly, aucun port à ouvrir. Les dates affichées sont celles du serveur ; le dépôt se valide par votre PIN.",
       `<button class="btn btn-ghost btn-sm" id="sftp-manage">${ico("gear", 14)} Gérer les connexions</button>`) +
     `<div id="sftp-body"><div class="skeleton"></div></div>`;
   el("sftp-manage").onclick = () => { state.settabTarget = "sftp"; navTo("settings"); };
@@ -43,14 +43,14 @@ async function sftpRenderBody() {
   let conns = [];
   try { conns = (await App().SFTPConns()) || []; } catch (e) {
     if (isLocked(e)) return handleLock();
-    el("sftp-body").innerHTML = blankslate("⚠", "Dépôts SFTP indisponibles", cleanErr(e));
+    el("sftp-body").innerHTML = blankslate("⚠", "Dépôts WebDAV indisponibles", cleanErr(e));
     return;
   }
   const body = el("sftp-body");
   if (!conns.length) {
-    body.innerHTML = blankslate(ico("server", 30), "Aucun dépôt SFTP",
-      "Ajoutez une connexion dans Réglages ▸ Connexions SFTP pour publier vos maquettes. SituLab mémorise l'empreinte de la clé d'hôte à la première connexion.") +
-      `<div class="cc-center"><button class="btn btn-primary" id="sftp-go-set">${ico("gear", 14)} Ouvrir les connexions SFTP</button></div>`;
+    body.innerHTML = blankslate(ico("server", 30), "Aucun dépôt WebDAV",
+      "Ajoutez une connexion dans Réglages ▸ Connexions WebDAV pour publier vos maquettes. Il suffit de l'URL WebDAV (https://…/dav/) et de votre identifiant nominatif.") +
+      `<div class="cc-center"><button class="btn btn-primary" id="sftp-go-set">${ico("gear", 14)} Ouvrir les connexions WebDAV</button></div>`;
     el("sftp-go-set").onclick = () => { state.settabTarget = "sftp"; navTo("settings"); };
     return;
   }
@@ -60,12 +60,12 @@ async function sftpRenderBody() {
   const tabs = conns.map((x) =>
     `<button data-conn="${esc(x.name)}" class="${x.name === sftpUI.conn ? "on" : ""}">${esc(x.name)}${x.default ? " ★" : ""}</button>`).join("");
   body.innerHTML = `
-    <div class="seg sftp-tabs" role="group" aria-label="Connexions SFTP">${tabs}</div>
+    <div class="seg sftp-tabs" role="group" aria-label="Connexions WebDAV">${tabs}</div>
     <div class="card">
       <div class="sftp-browse-head">
         <div class="conn-left" style="gap:10px">${connLogo("sftp")}
           <div class="conn-main"><div class="conn-id"><b>${esc(c.name)}</b></div>
-            <div class="conn-meta">${esc(c.user)}@${esc(c.host)}:${c.port || 22} · racine <code>${esc(c.root_dir || "/")}</code></div></div></div>
+            <div class="conn-meta">${sftpIsWeb(c) ? `${esc(c.host)} · ${esc(c.user)}` : `${esc(c.user)}@${esc(c.host)}:${c.port || 22} · racine <code>${esc(c.root_dir || "/")}</code>`}</div></div></div>
         <div style="display:flex;gap:8px;align-items:center">
           <button class="btn btn-primary btn-sm" id="sftp-dep">${ico("upload", 14)} Déposer ici</button>
         </div>
@@ -299,10 +299,10 @@ function sftpUpdateFolderModal(c, p, onDone) {
   };
 }
 
-/* ======================= Réglages ▸ « Connexions SFTP » (liste + modales) ======================= */
+/* ======================= Réglages ▸ « Connexions WebDAV » (liste + modales) ======================= */
 
-// renderSettingsSFTP : liste et administre les connexions SFTP dans les Réglages (v1.22), sur le modèle
-// exact des connexions git et cloud (cartes + modales). L'exploration vit dans la vue « Dépôt SFTP ».
+// renderSettingsSFTP : liste et administre les connexions WebDAV dans les Réglages (v1.22), sur le modèle
+// exact des connexions git et cloud (cartes + modales). L'exploration vit dans la vue « Dépôt WebDAV ».
 async function renderSettingsSFTP() {
   const box = el("sc-sftp-list"); if (!box) return;
   let conns = [];
@@ -367,7 +367,7 @@ function sftpConnFormBody(c) {
   </div>`;
 }
 
-// addSFTPModal : connecter un nouveau serveur SFTP (teste la connexion, mémorise la clé d'hôte).
+// addSFTPModal : connecter un nouveau dépôt WebDAV (teste la connexion HTTPS avant d'enregistrer).
 function addSFTPModal(onDone) {
   const existing = (state._settingsSFTP || []).map((c) => (c.name || "").toLowerCase());
   openModal("Connecter un dépôt WebDAV", sftpConnFormBody(null), async () => {
@@ -393,7 +393,7 @@ function addSFTPModal(onDone) {
   el("modal-ok").textContent = "Connecter";
 }
 
-// editSFTPModal : modifier une connexion SFTP existante (nom stable). Secret/phrase vides = conservés.
+// editSFTPModal : modifier une connexion WebDAV existante (nom stable). Secret/phrase vides = conservés.
 function editSFTPModal(c, onDone) {
   openModal(`Modifier « ${esc(c.name)} »`, sftpConnFormBody(c), async () => {
     const er = el("sf-err"); er.classList.add("hidden");

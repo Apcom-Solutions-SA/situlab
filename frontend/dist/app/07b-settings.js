@@ -8,11 +8,11 @@ async function renderSettings() {
     { k: "spokes", label: "SPOKES", d: "Le menu des projections de mission." },
     { k: "corpus", label: "CORPUS (clouds)", d: "Le menu des clouds de fichiers souverains." },
     { k: "backup", label: "BACKUP", d: "Le menu des sauvegardes git → cloud." },
-    { k: "sftp", label: "Dépôt SFTP", d: "Le menu de publication par SFTP/WebDAV (maquettes en ligne) et la mise à jour depuis un dépôt git lié." },
+    { k: "sftp", label: "Dépôt WebDAV", d: "Le menu de publication WebDAV (maquettes en ligne) et la mise à jour depuis un dépôt git lié." },
   ];
   // « Agent IA » est sorti des Réglages (v1.17) → entrée du menu principal (voir renderAssistantIA).
   // « Aide » est entrée dans les Réglages (v1.17) → onglet ci-dessous, à la place de l'entrée de menu.
-  const navItems = [["secu", `${ico("lock", 15)} Compte & sécurité`], ["conn", `${ico("link", 15)} Connexions git`], ["cloud", `${ico("cloud", 15)} Connexions cloud`], ["sftp", `${ico("upload", 15)} Connexions SFTP`], ["app", `${ico("palette", 15)} Apparence`], ["modules", `${ico("puzzle", 15)} Modules`],
+  const navItems = [["secu", `${ico("lock", 15)} Compte & sécurité`], ["conn", `${ico("link", 15)} Connexions git`], ["cloud", `${ico("cloud", 15)} Connexions cloud`], ["sftp", `${ico("upload", 15)} Connexions WebDAV`], ["app", `${ico("palette", 15)} Apparence`], ["modules", `${ico("puzzle", 15)} Modules`],
     ["diag", `${ico("activity", 15)} Diagnostic`], ["journal", `${ico("activity", 15)} Journaux`], ["help", `${ico("help", 15)} Aide`], ["about", `${ico("info", 15)} À propos`]];
   let setTab = "secu";
   try { setTab = localStorage.getItem("situlab.settab") || "secu"; } catch (_) {}
@@ -80,10 +80,10 @@ async function renderSettings() {
       <button class="btn btn-ghost btn-sm" id="sc-add-cloud" style="margin-top:10px">${ico("plus", 14)} Connecter un cloud</button>
     </section>
 
-    <section class="set-sec set-panel" data-panel="sftp"><div class="set-sec-h">${ico("upload", 15)} Connexions SFTP</div>
-      <div class="set-sec-d">Vos serveurs SFTP de <b>publication</b> (déposer des maquettes HTML en ligne, sans dépôt git). Ici vous les ajoutez, les modifiez et les retirez ; le <b>parcours</b> de l'arborescence et le <b>dépôt</b> se font dans la vue <b>${ico("upload", 13)} Dépôt SFTP</b>. SFTP seul, jamais de FTP en clair ; secret chiffré par votre PIN.</div>
+    <section class="set-sec set-panel" data-panel="sftp"><div class="set-sec-h">${ico("upload", 15)} Connexions WebDAV</div>
+      <div class="set-sec-d">Vos dépôts WebDAV de <b>publication</b> (déposer des maquettes HTML en ligne, sans dépôt git). Ici vous les ajoutez, les modifiez et les retirez ; le <b>parcours</b> de l'arborescence et le <b>dépôt</b> se font dans la vue <b>${ico("upload", 13)} Dépôt WebDAV</b>. WebDAV sur HTTPS/443 (VPN-friendly, aucun port à ouvrir) ; secret chiffré par votre PIN.</div>
       <div id="sc-sftp-list"><div class="skeleton"></div></div>
-      <button class="btn btn-ghost btn-sm" id="sc-add-sftp" style="margin-top:10px">${ico("plus", 14)} Connecter un serveur SFTP</button>
+      <button class="btn btn-ghost btn-sm" id="sc-add-sftp" style="margin-top:10px">${ico("plus", 14)} Connecter un dépôt WebDAV</button>
     </section>
 
     <section class="set-sec set-panel" data-panel="app"><div class="set-sec-h">${ico("palette", 15)} Apparence &amp; affichage</div>

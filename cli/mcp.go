@@ -563,15 +563,16 @@ func mcpTools() []mcpTool {
 				return ok(), svc.CloudDelete(argStr(a, "cloud"), argStr(a, "path"))
 			}},
 
-		// --- Dépôts SFTP : publication de fichiers (v1.22) ---
-		// Serveurs de publication (maquettes HTML autonomes, arbre d'un spoke). Parcourir/planifier =
+		// --- Dépôts WebDAV : publication de fichiers (v1.22) ---
+		// Dépôts WebDAV de publication (maquettes HTML autonomes, arbre d'un spoke). Parcourir/planifier =
 		// lecture ; déposer = écriture → PIN TOUJOURS (publication en ligne). Jamais de suppression
 		// distante. La configuration des connexions reste à l'humain (fenêtre/CLI).
-		{"sftp_connections", "Liste les dépôts SFTP configurés (noms/hôtes, aucun secret).", obj(map[string]any{}),
+		// NB : les identifiants d'outils restent préfixés sftp_ (compat), mais le transport est WebDAV/443.
+		{"sftp_connections", "Liste les dépôts WebDAV configurés (noms/hôtes, aucun secret).", obj(map[string]any{}),
 			func(a map[string]any) (any, error) { return svc.SFTPConns() }},
-		{"sftp_mapping", "MAPPING de l'environnement de travail d'un dépôt : les dossiers accessibles et, pour chacun, le dépôt git lié (source de vérité = le serveur, ex. lab.apcom). Chaque dossier porte son git_url/git_ref et, si le dépôt appartient à une instance SituLab connue, known_instance (clone privé possible via son jeton). Utilise-le pour savoir quel dossier publier depuis quel dépôt git, puis sftp_plan/sftp_deposit avec source=git, path=git_url, ref=git_ref, remote_dir=dir.", obj(map[string]any{"conn": strProp("dépôt SFTP (vide = défaut)")}),
+		{"sftp_mapping", "MAPPING de l'environnement de travail d'un dépôt WebDAV : les dossiers accessibles et, pour chacun, le dépôt git lié (source de vérité = le serveur, ex. lab.apcom). Chaque dossier porte son git_url/git_ref et, si le dépôt appartient à une instance SituLab connue, known_instance (clone privé possible via son jeton). Utilise-le pour savoir quel dossier publier depuis quel dépôt git, puis sftp_plan/sftp_deposit avec source=git, path=git_url, ref=git_ref, remote_dir=dir.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)")}),
 			func(a map[string]any) (any, error) { return svc.SFTPGitMapping(argStr(a, "conn")) }},
-		{"sftp_ls", "Liste un dossier distant d'un dépôt SFTP, avec la TAILLE et la DATE de chaque fichier (pour comparer à ta source avant de déposer).", obj(map[string]any{"conn": strProp("dépôt SFTP (vide = défaut)"), "dir": strProp("dossier distant (défaut : racine)")}),
+		{"sftp_ls", "Liste un dossier distant d'un dépôt WebDAV, avec la TAILLE et la DATE de chaque fichier (pour comparer à ta source avant de déposer).", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "dir": strProp("dossier distant (défaut : racine)")}),
 			func(a map[string]any) (any, error) {
 				dir := argStr(a, "dir")
 				if dir == "" {
@@ -579,11 +580,11 @@ func mcpTools() []mcpTool {
 				}
 				return svc.SFTPList(argStr(a, "conn"), dir)
 			}},
-		{"sftp_plan", "SIMULE un dépôt (dry-run) : annonce les fichiers créés / écrasés / ignorés avec les dates, SANS rien écrire. source=files (dossier local) ou git (dépôt local déjà cloné, ou URL publique) ; ref = branche/tag/commit pour git ; on_exist = newer (défaut) | overwrite | skip.", obj(map[string]any{"conn": strProp("dépôt SFTP (vide = défaut)"), "remote_dir": strProp("dossier distant de destination"), "source": strProp("files | git"), "path": strProp("dossier local, dépôt git local ou URL"), "ref": strProp("ref git (défaut HEAD)"), "on_exist": strProp("newer | overwrite | skip")}, "remote_dir", "source", "path"),
+		{"sftp_plan", "SIMULE un dépôt (dry-run) : annonce les fichiers créés / écrasés / ignorés avec les dates, SANS rien écrire. source=files (dossier local) ou git (dépôt local déjà cloné, ou URL publique) ; ref = branche/tag/commit pour git ; on_exist = newer (défaut) | overwrite | skip.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "remote_dir": strProp("dossier distant de destination"), "source": strProp("files | git"), "path": strProp("dossier local, dépôt git local ou URL"), "ref": strProp("ref git (défaut HEAD)"), "on_exist": strProp("newer | overwrite | skip")}, "remote_dir", "source", "path"),
 			func(a map[string]any) (any, error) {
 				return svc.SFTPPlan(argStr(a, "conn"), argStr(a, "remote_dir"), argStr(a, "source"), argStr(a, "path"), argStr(a, "ref"), argStr(a, "on_exist"))
 			}},
-		{"sftp_deposit", "DÉPOSE des fichiers sur le serveur (publication en ligne). PIN TOUJOURS requis dans la fenêtre : tu prépares, l'humain débloque. Ne supprime JAMAIS les fichiers distants absents de la source. source=files|git, ref, on_exist comme sftp_plan. Lance d'abord sftp_plan pour montrer l'effet.", obj(map[string]any{"conn": strProp("dépôt SFTP (vide = défaut)"), "remote_dir": strProp("dossier distant de destination"), "source": strProp("files | git"), "path": strProp("dossier local, dépôt git local ou URL"), "ref": strProp("ref git (défaut HEAD)"), "on_exist": strProp("newer | overwrite | skip")}, "remote_dir", "source", "path"),
+		{"sftp_deposit", "DÉPOSE des fichiers sur le serveur (publication en ligne). PIN TOUJOURS requis dans la fenêtre : tu prépares, l'humain débloque. Ne supprime JAMAIS les fichiers distants absents de la source. source=files|git, ref, on_exist comme sftp_plan. Lance d'abord sftp_plan pour montrer l'effet.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "remote_dir": strProp("dossier distant de destination"), "source": strProp("files | git"), "path": strProp("dossier local, dépôt git local ou URL"), "ref": strProp("ref git (défaut HEAD)"), "on_exist": strProp("newer | overwrite | skip")}, "remote_dir", "source", "path"),
 			func(a map[string]any) (any, error) {
 				return svc.SFTPDeposit(argStr(a, "conn"), argStr(a, "remote_dir"), argStr(a, "source"), argStr(a, "path"), argStr(a, "ref"), argStr(a, "on_exist"))
 			}},

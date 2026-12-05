@@ -201,7 +201,7 @@ function healthTone(bad, total) {
 }
 
 function healthLabel(kind, tone, bad, total) {
-  const name = kind === "git" ? "Git" : kind === "sftp" ? "SFTP" : "Cloud";
+  const name = kind === "git" ? "Git" : kind === "sftp" ? "WebDAV" : "Cloud";
   if (tone === "green") return name + " ✓";
   if (tone === "red") return name + " ✗";
   return name + " " + (total - bad) + "/" + total;
@@ -292,9 +292,9 @@ async function updateHealth() {
       pills.push(`<button class="hpill ${cloudTone}" id="hp-cloud" title="${cloudTone === "green" ? "Tous les clouds sont joignables" : cloudTone === "red" ? "Aucun cloud n'est joignable" : "Certains clouds ne sont pas joignables"}"><span class="hp-dot"></span>${esc(healthLabel("cloud", cloudTone, cloudBad, cloudTotal))}</button>`);
     }
     if (sftpTone === "idle") {
-      pills.push(`<button class="hpill idle" id="hp-sftp" title="Déverrouillez pour vérifier vos serveurs SFTP"><span class="hp-dot"></span>SFTP ⏳</button>`);
+      pills.push(`<button class="hpill idle" id="hp-sftp" title="Déverrouillez pour vérifier vos dépôts WebDAV"><span class="hp-dot"></span>WebDAV ⏳</button>`);
     } else if (sftpTone !== "none") {
-      pills.push(`<button class="hpill ${sftpTone}" id="hp-sftp" title="${sftpTone === "green" ? "Tous les serveurs SFTP sont joignables" : sftpTone === "red" ? "Aucun serveur SFTP n'est joignable" : "Certains serveurs SFTP ne sont pas joignables"}"><span class="hp-dot"></span>${esc(healthLabel("sftp", sftpTone, sftpBad, sftpTotal))}</button>`);
+      pills.push(`<button class="hpill ${sftpTone}" id="hp-sftp" title="${sftpTone === "green" ? "Tous les dépôts WebDAV sont joignables" : sftpTone === "red" ? "Aucun dépôt WebDAV n'est joignable" : "Certains dépôts WebDAV ne sont pas joignables"}"><span class="hp-dot"></span>${esc(healthLabel("sftp", sftpTone, sftpBad, sftpTotal))}</button>`);
     }
     // Pastille d'ALERTE « à appairer » : orange, visible dès qu'un dépôt attend d'être appairé.
     const np = state.pendingPairings || 0;
@@ -325,7 +325,7 @@ function healthReconnect(kind, tone) {
     navTo("settings");
   } else if (kind === "sftp") {
     state.settabTarget = "sftp";
-    if (tone !== "green") toast("On vous emmène gérer vos connexions SFTP", "info");
+    if (tone !== "green") toast("On vous emmène gérer vos connexions WebDAV", "info");
     navTo("settings");
   } else {
     state.settabTarget = "cloud";

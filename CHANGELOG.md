@@ -2,6 +2,29 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.6] — 2026-12-05
+
+Cohérence de vocabulaire : puisque le transport de dépôt est désormais **WebDAV** (HTTPS/443), toute
+l'interface — et les descriptions lues par l'**agent IA** — parlent de **« WebDAV »** et non plus de
+« SFTP ». Patch cosmétique : les identifiants techniques (outils MCP `sftp_*`, commande CLI, code Go)
+restent inchangés, donc **aucune configuration d'agent déjà branchée n'est cassée**.
+
+### Modifié
+
+- **« Dépôt WebDAV » partout dans la fenêtre.** Libellé de menu, titre et sous-titre du panneau,
+  section et bouton des Réglages, pastille de santé (« WebDAV ✓ / ⏳ »), états vides et info-bulles :
+  « SFTP » et « jamais de FTP en clair » laissent place au vocabulaire WebDAV (HTTPS/443, VPN-friendly).
+- **Descriptions d'outils MCP.** Les outils que lit l'agent (`sftp_connections`, `sftp_mapping`,
+  `sftp_ls`, `sftp_plan`, `sftp_deposit`) décrivent désormais des **dépôts WebDAV** (leurs **noms**
+  restent préfixés `sftp_` pour la compatibilité). Le mapping et le circuit publier-depuis-git sont
+  inchangés sur le fond.
+
+### Corrigé
+
+- **Affichage `:22` sur le bandeau du Dépôt.** Une connexion WebDAV s'affichait avec un port SFTP
+  fictif (`identifiant@https://…/dav/:22`). Le bandeau principal adopte la présentation WebDAV déjà en
+  place dans les Réglages (URL + identifiant, sans port).
+
 ## [1.22.5] — 2026-12-05
 
 SituLab assume le **WebDAV comme unique transport de dépôt** (HTTPS/443, VPN-friendly, aucun port à
