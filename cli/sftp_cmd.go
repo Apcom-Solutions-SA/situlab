@@ -98,7 +98,13 @@ func cmdSFTP() *cobra.Command {
 					if sc.Default {
 						def = " (défaut)"
 					}
-					fmt.Fprintf(cmd.OutOrStdout(), "%s — %s@%s:%d racine %s [%s]%s\n", sc.Name, sc.User, sc.Host, sc.EffectivePort(), sc.EffectiveRoot(), sc.AuthMethod(), def)
+					// WebDAV : pas de port SSH ni de racine « :22 » fictifs (le transport est HTTPS/443).
+					// On affiche l'URL telle quelle, comme la fenêtre. SFTP hérité : forme host:port + racine.
+					if sc.IsWebDAV() {
+						fmt.Fprintf(cmd.OutOrStdout(), "%s — %s@%s [WebDAV]%s\n", sc.Name, sc.User, sc.Host, def)
+					} else {
+						fmt.Fprintf(cmd.OutOrStdout(), "%s — %s@%s:%d racine %s [%s]%s\n", sc.Name, sc.User, sc.Host, sc.EffectivePort(), sc.EffectiveRoot(), sc.AuthMethod(), def)
+					}
 				}
 			})
 		},
@@ -148,6 +154,44 @@ func cmdSFTP() *cobra.Command {
 		},
 	}
 	mapping.Flags().StringVar(&mapConn, "conn", "", "dépôt SFTP (défaut : le dépôt par défaut)")
+
+	// --- links (index INVERSE : dépôt git → où il est publié en ligne, agrégé sur toutes les connexions) ---
+	links := &cobra.Command{
+		Use:   "links",
+		Short: "Index inverse : pour chaque dépôt git, le(s) dépôt(s) WebDAV où il est publié (connexion, dossier, dernière publication)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ls, err := svc.SFTPGitLinks()
+			if err != nil {
+				return err
+			}
+			return emit(cmd, ls, func() {
+				w := cmd.OutOrStdout()
+				if len(ls) == 0 {
+					fmt.Fprintln(w, "Aucun dépôt git relié à un dossier WebDAV.")
+					return
+				}
+				for _, l := range ls {
+					dir := l.Dir
+					if dir == "" {
+						dir = "(racine)"
+					}
+					when := "jamais publié"
+					if l.Published {
+						when = "publié"
+						if l.LastGitSync != "" {
+							when += " le " + l.LastGitSync
+						}
+					}
+					inst := ""
+					if l.KnownInstance != "" {
+						inst = "  [instance « " + l.KnownInstance + " »]"
+					}
+					fmt.Fprintf(w, "%s@%s → %s:%s  (%s)%s\n", l.OwnerRepo, l.GitRef, l.Conn, dir, when, inst)
+				}
+			})
+		},
+	}
 
 	remove := &cobra.Command{
 		Use: "remove <nom>", Short: "Supprime un dépôt SFTP (et son secret)", Args: cobra.ExactArgs(1),
@@ -297,6 +341,6 @@ func cmdSFTP() *cobra.Command {
 	}
 	addSourceFlags(deposit, &dpConn, &dpFiles, &dpGit, &dpRef, &dpOn, &dpLink)
 
-	c.AddCommand(add, list, mapping, remove, def, ls, plan, deposit)
+	c.AddCommand(add, list, mapping, links, remove, def, ls, plan, deposit)
 	return c
 }

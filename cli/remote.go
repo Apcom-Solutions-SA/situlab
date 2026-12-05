@@ -751,6 +751,12 @@ func (r *remote) SFTPGitMapping(conn string) (*core.SFTPMapping, error) {
 	return &m, err
 }
 
+func (r *remote) SFTPGitLinks() ([]core.SFTPGitLink, error) {
+	var x []core.SFTPGitLink
+	err := r.call(daemon.OpSFTPLinks, daemon.Args{}, &x)
+	return x, err
+}
+
 // --- Sauvegardes git → cloud (v1.10) ---
 
 func (r *remote) Backups() ([]config.BackupPlan, error) {

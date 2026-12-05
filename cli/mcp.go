@@ -11,6 +11,8 @@ import (
 	"os"
 	"strings"
 
+	"situlab/internal/core"
+
 	"github.com/spf13/cobra"
 )
 
@@ -665,8 +667,17 @@ func mcpTools() []mcpTool {
 			}},
 
 		// --- CARTE pour l'IA : la couche de classement SituLab (v1.11) ---
-		{"situlab_map", "Carte des dépôts : pour chaque dépôt appairé, son rôle (KERNEL/spoke/normal), ses tags projet, le clone LOCAL, le dépôt ATELIER et le nombre de VITRINES, ainsi que la correspondance CORPUS↔dépôt (champ corpus), c'est-à-dire les dossiers et fichiers de clouds souverains reliés à ce projet, chacun avec son état d'accès IA (actif/partiel/inactif), filtrés par ton périmètre autorisé. La mémoire situative d'un projet tient à la fois dans son git et dans ses fichiers cloud reliés. Le lien local↔atelier est l'origin (exact) ; la vitrine est une PRODUCTION séparée reliée par promotion. Point d'entrée pour comprendre l'organisation du poste.", obj(map[string]any{}),
-			func(a map[string]any) (any, error) { return svc.ProjectsLight() }},
+		{"situlab_map", "Carte des dépôts : pour chaque dépôt appairé, son rôle (KERNEL/spoke/normal), ses tags projet, le clone LOCAL, le dépôt ATELIER et le nombre de VITRINES, la correspondance CORPUS↔dépôt (champ corpus : dossiers/fichiers de clouds souverains reliés, chacun avec son état d'accès IA actif/partiel/inactif, filtrés par ton périmètre), ET les PUBLICATIONS WebDAV (champ webdav : où l'arbre de l'atelier est déposé en ligne — connexion, dossier, dernière publication). La mémoire situative d'un projet tient dans son git, ses fichiers cloud reliés et ce qu'il publie en ligne. Le lien local↔atelier est l'origin (exact) ; la vitrine est une PRODUCTION séparée reliée par promotion ; une publication WebDAV rend des fichiers (ex. une maquette) disponibles en ligne via lab.apcom. Point d'entrée pour comprendre l'organisation du poste.", obj(map[string]any{}),
+			func(a map[string]any) (any, error) {
+				rows, err := svc.ProjectsLight()
+				if err != nil {
+					return nil, err
+				}
+				if links, lerr := svc.SFTPGitLinks(); lerr == nil {
+					core.AttachWebDAVPublications(rows, links)
+				}
+				return rows, nil
+			}},
 
 		// --- Journal local des opérations (1.20) ---
 		{"journal_read", "Lit le JOURNAL LOCAL des opérations SituLab (récentes d'abord) : quoi, quand, surface (cli/mcp/fenêtre), succès ou échec, erreur épurée, durée. Sert à comprendre ce qui a été fait et pourquoi un geste best-effort (sauvegarde, attestation…) a échoué. Lecture seule, aucun secret, rien n'est envoyé. limit (défaut 50) ; errors_only pour ne voir que les échecs.", obj(map[string]any{"limit": intProp("nombre d'entrées (défaut 50)"), "errors_only": boolProp("seulement les échecs")}),

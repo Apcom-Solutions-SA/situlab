@@ -231,12 +231,15 @@ async function sftpRenderMapPanel(c, onFolderUpdated) {
     const sync = p.last_git_sync
       ? `<span class="smap-sync" title="Dernière publication git vers ce dossier">${ico("clock", 11)} publié ${esc(sftpFmtSync(p.last_git_sync))}</span>`
       : `<span class="smap-sync never" title="Jamais publié depuis ce poste">${ico("clock", 11)} jamais publié</span>`;
-    return `<div class="smap-card">
+    // Boucle inverse (v1.22.10) : ouvrir le DÉPÔT GIT correspondant dans SituLab (page Dépôts git).
+    const openGit = `<button class="btn btn-ghost btn-sm smap-open" data-mapopen="${esc(p.dir)}" title="Ouvrir le dépôt git « ${esc(ownerRepoOf(p.git_url))} » dans SituLab">${ico("branch", 12)} Ouvrir le dépôt</button>`;
+    return `<div class="smap-card" data-smapdir="${esc(p.dir)}">
       <div class="smap-card-head"><span class="smap-dot" aria-hidden="true"></span>
         <b class="smap-name">${esc(p.name || p.slug)}</b><code class="smap-dir">${esc(dir)}</code></div>
       <div class="smap-git"><code>${esc(p.git_url)}</code> <span class="muted">@${esc(p.git_ref || "main")}</span> ${inst}</div>
       <div class="smap-foot">${sync}
-        <button class="btn btn-ghost btn-sm smap-upd" data-mapupd="${esc(p.dir)}">${ico("upload", 12)} Publier depuis git</button></div>
+        <span class="smap-acts">${openGit}
+        <button class="btn btn-ghost btn-sm smap-upd" data-mapupd="${esc(p.dir)}">${ico("upload", 12)} Publier depuis git</button></span></div>
     </div>`;
   };
 
@@ -257,6 +260,22 @@ async function sftpRenderMapPanel(c, onFolderUpdated) {
     const p = m.projects.find((x) => x.dir === b.dataset.mapupd);
     if (p) sftpUpdateFolderModal(c, p, onFolderUpdated);
   });
+  // Boucle inverse : ouvrir le dépôt git lié dans SituLab (page Dépôts git).
+  host.querySelectorAll("[data-mapopen]").forEach((b) => b.onclick = () => {
+    const p = m.projects.find((x) => x.dir === b.dataset.mapopen);
+    if (p && p.git_url) openGitRepoFromWebDAV(p.git_url, p.known_instance);
+  });
+  // Focus croisé (venant d'un badge « en ligne » de la page Dépôts git) : surligne + défile vers la
+  // carte du dossier demandé, puis consomme la cible (une seule fois).
+  if (sftpUI.focusDir !== undefined && sftpUI.focusDir !== null) {
+    const want = sftpUI.focusDir; sftpUI.focusDir = null;
+    const target = host.querySelector(`[data-smapdir="${(window.CSS && CSS.escape) ? CSS.escape(want) : want}"]`);
+    if (target) {
+      target.classList.add("smap-flash");
+      try { target.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
+      setTimeout(() => target.classList.remove("smap-flash"), 2200);
+    }
+  }
 }
 
 // sftpUpdateFolderModal : publie l'arbre du dépôt git lié à UN DOSSIER (sa branche) vers ce dossier.

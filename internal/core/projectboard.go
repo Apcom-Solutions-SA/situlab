@@ -270,6 +270,17 @@ type ProjectLightView struct {
 	KernelSpokesFile string            `json:"kernel_spokes_file"`   // fichier de gestion des spokes du KERNEL (procédure de consolidation), chemin relatif
 	SpokeRun         string            `json:"spoke_run"`            // fichier run du spoke (si désigné), chemin relatif
 	Corpus           []CorpusLinkView  `json:"corpus,omitempty"`     // mapping CORPUS↔dépôt (v1.18.2), chemins filtrés à la frontière agent
+	WebDAV           []ProjectWebDAVPub `json:"webdav,omitempty"`    // publications WebDAV de l'atelier (v1.22.10, rempli par la carte AGENT, pas la fenêtre)
+}
+
+// ProjectWebDAVPub : publication en ligne de l'atelier d'un projet — son arbre git déposé vers un
+// dossier d'un dépôt WebDAV (lab.apcom). Dit à l'agent « ce projet est publié ICI, pour de vrai ».
+type ProjectWebDAVPub struct {
+	Conn          string `json:"conn"`
+	Dir           string `json:"dir"`
+	KnownInstance string `json:"known_instance,omitempty"`
+	LastGitSync   string `json:"last_git_sync,omitempty"`
+	Published     bool   `json:"published"`
 }
 
 // CorpusPathView : un chemin relié d'un cloud, avec l'état d'accès IA DÉRIVÉ (jamais stocké).
@@ -404,6 +415,41 @@ func (s *Service) ProjectsLight() []ProjectLightView {
 		out = append(out, v)
 	}
 	return out
+}
+
+// AttachWebDAVPublications croise chaque projet (par son ATELIER) avec l'index inverse des liens WebDAV
+// (SFTPGitLinks) et accroche les publications correspondantes. C'est la couche qui enrichit la CARTE
+// AGENT (situlab map / MCP) : ProjectsLight reste hors-réseau pour l'accueil instantané de la fenêtre,
+// et le CLI/MCP — qui disposent déjà de ProjectsLight + SFTPGitLinks via le démon — fusionne les deux
+// par cet appel, pour que l'agent « cerne l'environnement » (kernel, spokes, corpus ET webdav) au
+// démarrage. Appariement robuste par (instance connue + owner/repo), repli par owner/repo seul si le
+// dépôt git n'est pas rattaché à une instance unique. Pure (aucun réseau), donc testable.
+func AttachWebDAVPublications(rows []ProjectLightView, links []SFTPGitLink) {
+	if len(rows) == 0 || len(links) == 0 {
+		return
+	}
+	for i := range rows {
+		a := rows[i].Atelier
+		if a.Owner == "" || a.Repo == "" {
+			continue
+		}
+		want := strings.ToLower(a.Owner + "/" + a.Repo)
+		for _, l := range links {
+			if !strings.EqualFold(l.OwnerRepo, want) {
+				continue
+			}
+			// Si le lien désigne une instance connue, elle doit coïncider avec celle de l'atelier
+			// (évite d'apparier deux dépôts homonymes sur des hôtes différents). Instance inconnue : on
+			// apparie sur owner/repo seul (best-effort assumé).
+			if l.KnownInstance != "" && a.Instance != "" && !strings.EqualFold(l.KnownInstance, a.Instance) {
+				continue
+			}
+			rows[i].WebDAV = append(rows[i].WebDAV, ProjectWebDAVPub{
+				Conn: l.Conn, Dir: l.Dir, KnownInstance: l.KnownInstance,
+				LastGitSync: l.LastGitSync, Published: l.Published,
+			})
+		}
+	}
 }
 
 // buildCorpusView construit la vue du mapping d'un projet : par cloud relié, les chemins + l'état

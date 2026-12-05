@@ -160,6 +160,7 @@ const (
 	OpSFTPPlan    = "sftp.plan"    // plan d'un dépôt (dry-run : créés/écrasés/ignorés, sans écrire)
 	OpSFTPDeposit = "sftp.deposit" // déposer des fichiers (écriture → PIN)
 	OpSFTPMapping = "sftp.mapping" // mapping dossiers de dépôt ↔ dépôts git liés (lu depuis le serveur)
+	OpSFTPLinks   = "sftp.links"   // index INVERSE : dépôt git → dossier WebDAV où il est publié (agrégé)
 	// Journal local des opérations (1.20) : lecture + réglage du niveau + purge. Pas de PIN (réglage
 	// local, aucun secret). journal.level sans valeur = lecture du niveau courant.
 	OpJournalRead  = "journal.read"

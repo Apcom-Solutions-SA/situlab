@@ -1212,6 +1212,17 @@ ul.cmts code { color: var(--accent); margin-right: 6px; font-family: var(--font-
 .classeur-state[data-tone="warn"], .classeur-state[data-tone="wip"] { color: var(--warn); }
 .classeur-state[data-tone="accent"] { color: var(--accent); }
 .classeur-state[data-tone="muted"] { color: var(--text-faint); }
+/* Badge « publié en ligne (WebDAV) » sur une carte de Dépôts git — boucle git ↔ WebDAV (v1.22.10). */
+.classeur-webdav { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700;
+  letter-spacing: .01em; cursor: pointer; padding: 1px 8px; border-radius: var(--r-full);
+  color: var(--text-soft); border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel, var(--bg)) 80%, transparent);
+  transition: border-color var(--t-fast), color var(--t-fast), box-shadow var(--t-fast); }
+.classeur-webdav:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  color: var(--text); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent); }
+.classeur-webdav.on { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--border));
+  background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.classeur-webdav.on:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 20%, transparent); }
 /* Glyphe de santé : triptyque Local·Atelier·Vitrine, statique (dernier état connu, jamais de pulse). */
 .chealth { display: inline-flex; align-items: center; gap: 3px; }
 .chealth-node { width: 11px; height: 11px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid transparent; }
@@ -3026,8 +3037,16 @@ button.cst-core.cst-nav:hover { filter: brightness(1.08); box-shadow: 0 0 0 2px 
 .smap-foot { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
 .smap-sync { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text-soft); }
 .smap-sync.never { opacity: .6; }
-.smap-upd { margin-left: auto; transition: box-shadow var(--t-fast); }
+.smap-acts { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.smap-upd { transition: box-shadow var(--t-fast); }
 .smap-upd:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.smap-open { transition: box-shadow var(--t-fast), border-color var(--t-fast); }
+.smap-open:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+/* Focus croisé : surlignage momentané de la carte ciblée depuis la page Dépôts git. */
+.smap-card.smap-flash { border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent), 0 8px 24px -10px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: smapFlash 2.2s ease-out; }
+@keyframes smapFlash { 0% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 20%, transparent); } }
 .smap-blank { padding: 16px; font-size: 12px; color: var(--text-soft); text-align: center; }
 .smap-unlinked { padding: 10px 12px 13px; border-top: 1px dashed var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .smap-sub { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--text-soft); margin-bottom: 2px; }

@@ -3,13 +3,13 @@
 > Court par choix. **SituLab EST la carte** : interroge-le (`situlab map`, `--output json`,
 > `situlab <groupe> --help`) au lieu de deviner. Ce fichier cadre et oriente ; il ne recopie pas la
 > référence des commandes, qui vit dans `situlab --help`, toujours à jour. Lisible aussi dans l'app
-> (menu *Aide*). Binaire : `situlab` (Windows : `situlab.exe`). Version : **1.21.1**.
+> (menu *Aide*). Binaire : `situlab` (Windows : `situlab.exe`). Version : **1.22.10**.
 
 ## Si tu es l'agent IA, commence ici
 
-1. **SituLab est la porte unique** vers le **git** (Forgejo/GitHub), les **clouds souverains** (CORPUS)
-   et les **sauvegardes** (BACKUP) de l'utilisateur. Tu passes **toujours** par lui ; tu n'as **jamais**
-   ses jetons ni ses clés.
+1. **SituLab est la porte unique** vers le **git** (Forgejo/GitHub), les **clouds souverains** (CORPUS),
+   les **sauvegardes** (BACKUP) et la **publication en ligne** (dépôts **WebDAV**, ex. lab.apcom) de
+   l'utilisateur. Tu passes **toujours** par lui ; tu n'as **jamais** ses jetons ni ses clés.
 2. **Interroge, ne devine pas.**
    - `situlab map --output json` donne l'organisation du poste (KERNEL, spokes, tags, liens
      local↔atelier↔vitrine).
@@ -37,6 +37,9 @@
 |---|---|
 | l'organisation du poste | `situlab map --output json` |
 | la liaison CORPUS↔dépôt d'un projet (dossiers/fichiers cloud reliés + accès IA) | `situlab map --output json` (champ `corpus`) |
+| où un projet est **publié en ligne** (dépôt git → dossier WebDAV, dernière publication) | `situlab map --output json` (champ `webdav`) |
+| l'index inverse « dépôt git → dépôt WebDAV » (toutes connexions) | `situlab sftp links --output json` |
+| les dossiers accessibles d'un dépôt WebDAV ↔ leur dépôt git | `situlab sftp mapping --output json` |
 | la liste exacte des commandes d'un domaine | `situlab <groupe> --help` |
 | lister les KERNEL (actif marqué `*`) | `situlab kernel list` |
 | ouvrir un KERNEL ou un spoke | `situlab kernel open` · `situlab spoke open <nom>` |
@@ -50,11 +53,16 @@
 
 - **Trois accès, un noyau.** Fenêtre (humain) · CLI `situlab` (agent en shell) · MCP `situlab mcp`
   (agent sans terminal). Mêmes opérations, même consentement PIN, même signature.
-- **Les quatre univers.** **KERNEL** : le dépôt qui *est* la mémoire. **SPOKES** : projections de
+- **Les univers.** **KERNEL** : le dépôt qui *est* la mémoire. **SPOKES** : projections de
   mission rattachées à un KERNEL. **CORPUS** : clouds de fichiers souverains, **accès IA borné par
   dossier** (tu ne vois que l'autorisé, fermé par défaut). **BACKUP** : plans de sauvegarde git vers
   cloud, **sans PIN** (routine additive) ; ils se font seuls à l'ouverture ou à la fermeture, ou sur
-  action manuelle.
+  action manuelle. **WebDAV** : **publication en ligne** de fichiers (une maquette HTML autonome, un
+  dossier d'assets, ou l'**arbre d'un dépôt git**) vers un serveur HTTPS/443 (ex. lab.apcom), **PIN
+  requis** (ça sort en ligne), jamais de suppression distante. Le **mapping** du serveur relie chaque
+  dossier à son dépôt git ; `situlab map` referme la boucle côté projets (champ `webdav` : où l'atelier
+  est publié). Pour publier l'arbre d'un dépôt lié : `sftp plan` puis `sftp deposit` avec `source=git`,
+  `path=git_url`, `ref=git_ref`, `remote_dir=dir` (vus dans `sftp mapping`).
 - **local ↔ atelier ↔ vitrine.** Le clone **local** a pour `origin` l'**atelier** (lien **EXACT**, même
   URL). La **vitrine** (production) est un dépôt **séparé**, alimenté par **promotion** (version ou tag)
   sous PIN, **jamais** par un push direct. Le local ne « connaît » que son atelier.

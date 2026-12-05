@@ -1096,6 +1096,89 @@ const NAV_ICO = {
 // TAG_ICO : étiquette (tag projet) pour les chapitres de classement.
 const TAG_ICO = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.4"/></svg>`;
 
+// --- Boucle d'interaction git ↔ WebDAV (v1.22.10) -------------------------------------------------
+// Un projet publié en ligne via WebDAV le MONTRE sur sa carte (page Dépôts git), et le badge ouvre le
+// dépôt WebDAV au bon dossier. Réciproquement, la cartographie WebDAV ouvre le dépôt git dans SituLab.
+// L'index inverse (dépôt git → où publié) vient du cœur (App().SFTPGitLinks), chargé en fond.
+
+// normGitURL : réduit une URL git (https/ssh/scp) à « host/owner/repo » minuscules — miroir JS du
+// normURL du cœur, pour apparier une URL de lien à l'atelier d'un projet sans aller-retour serveur.
+function normGitURL(raw) {
+  raw = (raw || "").trim();
+  if (!raw) return "";
+  let host = "", path = "";
+  if (raw.includes("://")) { try { const u = new URL(raw); host = u.hostname; path = u.pathname; } catch (e) { return ""; } }
+  else if (raw.includes("@") && raw.includes(":")) { const rest = raw.split("@")[1]; const c = rest.split(":"); host = c[0]; path = c.slice(1).join(":"); }
+  else return "";
+  path = path.replace(/^\/+/, "").replace(/\/+$/, "").replace(/\.git$/i, "");
+  if (!host || !path) return "";
+  return (host + "/" + path).toLowerCase();
+}
+// ownerRepoOf : « owner/repo » minuscule d'une URL git (sans l'hôte).
+function ownerRepoOf(raw) { const n = normGitURL(raw); const i = n.indexOf("/"); return i >= 0 ? n.slice(i + 1) : n; }
+
+// loadSFTPLinks : charge (best-effort, en fond) l'index inverse des publications WebDAV et le range par
+// clé « instance|owner/repo » (et « |owner/repo » pour les dépôts sans instance connue). Repeint la page
+// Dépôts git quand c'est prêt, pour faire apparaître les badges sans bloquer l'affichage initial.
+async function loadSFTPLinks() {
+  try {
+    const links = (await App().SFTPGitLinks()) || [];
+    const idx = new Map();
+    const push = (k, l) => { const a = idx.get(k) || []; a.push(l); idx.set(k, a); };
+    for (const l of links) {
+      const or = (l.owner_repo || ownerRepoOf(l.git_url) || "").toLowerCase();
+      if (!or) continue;
+      if (l.known_instance) push(l.known_instance.toLowerCase() + "|" + or, l);
+      else push("|" + or, l);
+    }
+    state.sftpLinkIndex = idx;
+    if (state.view === "projects" && typeof state.projRender === "function") state.projRender();
+  } catch (e) { /* best-effort : pas de badge, jamais d'erreur visible */ }
+}
+
+// webdavLinksFor : les liens WebDAV d'un projet (via son atelier). Instance connue d'abord (anti-collision
+// d'hôtes homonymes), repli sur owner/repo seul pour un dépôt git sans instance SituLab connue.
+function webdavLinksFor(p) {
+  const idx = state.sftpLinkIndex; if (!idx) return [];
+  const atl = p.atelier || {};
+  if (!atl.owner || !atl.repo) return [];
+  const or = (atl.owner + "/" + atl.repo).toLowerCase();
+  return idx.get((atl.instance || "").toLowerCase() + "|" + or) || idx.get("|" + or) || [];
+}
+
+// webdavBadgeHTML : pastille « en ligne » / « relié » sur la carte d'un projet publié via WebDAV.
+// Cliquable (saute au dépôt WebDAV, dossier focalisé). Vit DANS la carte-bouton : un span role=button,
+// intercepté avant l'ouverture du projet (stopPropagation dans le gestionnaire de la page).
+function webdavBadgeHTML(p) {
+  const ls = webdavLinksFor(p); if (!ls.length) return "";
+  const published = ls.some((l) => l.published);
+  const first = ls[0];
+  const where = ls.map((l) => esc(l.conn) + " · " + esc(l.dir || "(racine)")).join(", ");
+  const tip = (published ? "Publié en ligne (WebDAV)" : "Relié à un dépôt WebDAV, pas encore publié") + " : " + where + " — cliquer pour ouvrir le dépôt WebDAV";
+  return `<span class="classeur-webdav${published ? " on" : ""}" role="button" tabindex="0" data-webdav-open="${esc(first.conn)}" data-webdav-dir="${esc(first.dir || "")}" title="${tip}">${ico("upload", 11)} ${published ? "en ligne" : "relié"}</span>`;
+}
+
+// openWebDAVDeposit : saute à la vue Dépôt WebDAV sur la bonne connexion, en demandant de focaliser
+// (surligner + défiler) la carte du dossier concerné dans la cartographie.
+function openWebDAVDeposit(conn, dir) {
+  if (typeof sftpUI === "object") { sftpUI.conn = conn; sftpUI.focusDir = dir || ""; }
+  navTo("sftp");
+}
+
+// openGitRepoFromWebDAV : boucle inverse — depuis la cartographie WebDAV, ouvrir le DÉPÔT GIT (projet)
+// correspondant dans SituLab. Apparie par owner/repo sur les projets connus ; ouvre le détail du projet,
+// ou route vers Dépôts git avec un message si le dépôt n'est pas (encore) appairé.
+async function openGitRepoFromWebDAV(gitURL, knownInstance) {
+  const target = ownerRepoOf(gitURL);
+  if (!target) { toast("Dépôt git illisible.", "err"); return; }
+  let rows = state.projCache;
+  try { rows = (await App().ProjectsLight()) || rows || []; } catch (e) { rows = rows || []; }
+  const p = (rows || []).find((x) => { const a = x.atelier || {}; return a.owner && a.repo && (a.owner + "/" + a.repo).toLowerCase() === target; });
+  if (p) { openProject(p.name); return; }
+  navTo("projects");
+  toast("« " + target + " » n'est pas appairé en projet. Appaire-le dans Dépôts git pour l'ouvrir ici.", "err");
+}
+
 function classeurCardHTML(p, dotsHTML) {
   const atl = p.atelier || {};
   const v = classeurVerdict(p);
@@ -1105,7 +1188,7 @@ function classeurCardHTML(p, dotsHTML) {
     <span class="classeur-tab">${iconHTML(p.icon, "classeur-ico")}<span class="classeur-name">${esc(p.name)}</span>${dotsHTML || ""}${kTab}</span>
     <span class="classeur-body">
       <span class="classeur-repo"><span class="classeur-k">atelier</span> <span class="org">${esc(atl.owner || "")}/</span>${esc(atl.repo || "")}</span>
-      <span class="classeur-foot">${chealthHTML(p)}<span class="classeur-state" data-tone="${v.tone}">${esc(v.label)}</span></span>
+      <span class="classeur-foot">${chealthHTML(p)}${webdavBadgeHTML(p)}<span class="classeur-state" data-tone="${v.tone}">${esc(v.label)}</span></span>
     </span>
   </button>`;
 }
@@ -1211,6 +1294,7 @@ async function renderProjects(live) {
     el("proj-tags").onclick = () => tagManagerModal();
     el("proj-scan").onclick = scanFolderModal;
     updateOrganizeBadge();
+    loadSFTPLinks(); // index inverse WebDAV (badges « en ligne »), chargé en fond puis repeint
     if (!state.projFilter) state.projFilter = { q: "", tags: [] };
   }
   // buildAndPaint : construit et peint la page à partir d'une liste de projets. Extrait en fonction
@@ -1276,6 +1360,8 @@ async function renderProjects(live) {
       : "";
     h.innerHTML = (tagSecs + unclSec) || `<div class="proj-sec-empty">Aucun dépôt ne correspond au filtre.</div>`;
     h.onclick = (ev) => {
+      const wd = ev.target.closest("[data-webdav-open]");
+      if (wd) { ev.stopPropagation(); openWebDAVDeposit(wd.dataset.webdavOpen, wd.dataset.webdavDir || ""); return; }
       const ep = ev.target.closest("[data-editproj]");
       if (ep) { ev.stopPropagation(); const b = (state.projRows || []).find((x) => x.name === ep.dataset.editproj); if (b) editProjectModal(b); return; }
       const tg = ev.target.closest("[data-tag]");

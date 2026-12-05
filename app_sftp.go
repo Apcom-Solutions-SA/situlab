@@ -132,6 +132,16 @@ func (a *App) SFTPGitMapping(conn string) (*core.SFTPMapping, error) {
 	return a.svc.SFTPGitMapping(conn)
 }
 
+// SFTPGitLinks renvoie l'index INVERSE « dépôt git → dossier WebDAV où il est publié », agrégé sur toutes
+// les connexions (v1.22.10). Alimente le badge « publié en ligne » de la page Dépôts git et l'ouverture
+// croisée git ↔ WebDAV. Lecture seule, best-effort. FENÊTRE.
+func (a *App) SFTPGitLinks() ([]core.SFTPGitLink, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.SFTPGitLinks()
+}
+
 // SFTPPickFolder ouvre le sélecteur de dossier natif (source « fichiers » d'un dépôt). Renvoie le
 // chemin choisi (vide si annulé).
 func (a *App) SFTPPickFolder() (string, error) {

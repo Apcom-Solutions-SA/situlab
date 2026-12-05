@@ -30,7 +30,7 @@ var allOps = []string{
 	OpCloudRead, OpCloudMkdir, OpCloudUpload, OpCloudWrite, OpCloudDelete, OpBackupList, OpBackupAdd,
 	OpBackupRemove, OpBackupRun, OpKernelList, OpKernelStatus, OpKernelContents, OpKernelPull, OpKernelSave,
 	OpSpokeList, OpSpokeStatus, OpSpokeContents, OpSpokePull, OpSpokeSave,
-	OpSFTPList, OpSFTPAdd, OpSFTPRemove, OpSFTPDefault, OpSFTPLs, OpSFTPPlan, OpSFTPDeposit, OpSFTPMapping,
+	OpSFTPList, OpSFTPAdd, OpSFTPRemove, OpSFTPDefault, OpSFTPLs, OpSFTPPlan, OpSFTPDeposit, OpSFTPMapping, OpSFTPLinks,
 	OpJournalRead, OpJournalLevel, OpJournalClear,
 }
 
@@ -174,6 +174,7 @@ var goldenCls = map[string]cls{
 	"sftp.list":                {false, "user_admin", "admin"},
 	"sftp.ls":                  {false, "user_admin", "admin"},
 	"sftp.mapping":             {false, "user_admin", "admin"},
+	"sftp.links":               {false, "user_admin", "admin"},
 	"sftp.plan":                {false, "user_admin", "admin"},
 	"sftp.remove":              {false, "user_admin", "admin"},
 	"status":                   {false, "user_admin", "admin"},

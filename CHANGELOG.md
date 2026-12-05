@@ -2,6 +2,38 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.10] — 2026-12-05
+
+Version de **production**. La boucle d'interaction **git ↔ WebDAV** se referme dans les deux sens,
+dans l'interface comme pour les agents IA, avec parité CLI ↔ fenêtre.
+
+### Ajouté
+
+- **Badge « en ligne » sur la page Dépôts git.** Un projet dont l'atelier est publié vers un dépôt
+  WebDAV (ex. lab.apcom) l'affiche sur sa carte : vert « en ligne » s'il a déjà été publié, « relié »
+  sinon. Le badge est cliquable et **ouvre le dépôt WebDAV au bon dossier** (surligné + centré).
+- **Ouverture croisée depuis la cartographie WebDAV.** Chaque carte de la *Cartographie des dépôts*
+  porte un bouton **« Ouvrir le dépôt »** qui ouvre le **dépôt git correspondant dans SituLab** (fiche
+  projet). La boucle se parcourt donc dans les deux sens.
+- **Carte agent enrichie (`situlab map`, MCP `situlab_map`).** Nouveau champ `webdav` par projet : où
+  son atelier est publié en ligne (connexion, dossier, dernière publication). Au « dire bonjour »,
+  l'agent cerne désormais kernel, spokes, CORPUS **et** WebDAV, et tous les mappings de projet.
+- **CLI : `situlab sftp links`** — index inverse « dépôt git → dépôt WebDAV où il est publié »,
+  agrégé sur toutes les connexions (texte + `--output json`). Nouvel endpoint cœur `SFTPGitLinks`
+  (op démon `sftp.links`), exposé fenêtre, CLI et MCP.
+
+### Corrigé
+
+- **CLI `sftp list` : plus de `:22` fictif sur une connexion WebDAV.** La liste affichait un port SSH
+  et une racine qui n'ont aucun sens en HTTPS/443. Elle montre maintenant `identifiant@URL [WebDAV]`,
+  alignée sur la fenêtre (déjà corrigée en 1.22.6).
+
+### Carte agent
+
+- `docs/AGENTS.md` : WebDAV ajouté aux univers (publication en ligne, PIN requis, mapping), nouvelles
+  entrées de la table « où est quoi » (`map` champ `webdav`, `sftp links`, `sftp mapping`), version
+  portée à 1.22.10.
+
 ## [1.22.9] — 2026-12-05
 
 Deux apports sur la **publication depuis git** : un correctif de blocage et une visibilité complète.

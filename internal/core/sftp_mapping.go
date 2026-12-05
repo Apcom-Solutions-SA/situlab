@@ -182,3 +182,67 @@ func (s *Service) SFTPGitMapping(name string) (*SFTPMapping, error) {
 	}
 	return out, nil
 }
+
+// --- Index INVERSE « dépôt git → où il est publié en ligne » (v1.22.10) ----------------------------
+//
+// SFTPGitMapping répond PAR CONNEXION (dossiers → dépôt git). Les surfaces « côté git » (page Dépôts
+// git, carte agent) ont besoin de l'INVERSE : étant donné un dépôt git, est-il publié vers un dépôt
+// WebDAV, où, et quand pour la dernière fois ? SFTPGitLinks agrège cet index sur TOUTES les connexions.
+// La boucle d'interaction se referme ainsi dans les deux sens (git ↔ WebDAV).
+
+// SFTPGitLink : un dépôt git relié à un dossier d'un dépôt WebDAV (sens inverse, pour l'UI et l'agent).
+type SFTPGitLink struct {
+	Conn          string `json:"conn"`
+	ConnDefault   bool   `json:"conn_default,omitempty"`
+	Dir           string `json:"dir"`
+	ProjectName   string `json:"project_name,omitempty"`
+	Slug          string `json:"slug,omitempty"`
+	GitURL        string `json:"git_url"`
+	NormURL       string `json:"norm_url"`             // host/owner/repo — clé de matching
+	OwnerRepo     string `json:"owner_repo"`           // owner/repo (sans hôte) — matching par instance connue
+	GitRef        string `json:"git_ref,omitempty"`
+	KnownInstance string `json:"known_instance,omitempty"`
+	LastGitSync   string `json:"last_git_sync,omitempty"`
+	Published     bool   `json:"published"` // au moins une publication git réussie depuis ce poste
+}
+
+// SFTPGitLinks agrège, sur TOUTES les connexions WebDAV, l'index inverse (dépôt git → dossier WebDAV où
+// il est publié). Best-effort : une connexion injoignable, sans mapping ou dont l'accès est refusé est
+// simplement IGNORÉE (l'index reste utile avec les autres). Lecture seule (session déverrouillée).
+// Alimente le badge « publié en ligne » de la page Dépôts git et la carte agent (situlab map).
+func (s *Service) SFTPGitLinks() ([]SFTPGitLink, error) {
+	conns := s.SFTPConns()
+	out := []SFTPGitLink{}
+	for _, c := range conns {
+		m, err := s.SFTPGitMapping(c.Name)
+		if err != nil || m == nil || !m.Supported {
+			continue // best-effort : on n'échoue jamais globalement sur une connexion
+		}
+		for _, p := range m.Projects {
+			gu := strings.TrimSpace(p.GitURL)
+			if gu == "" {
+				continue
+			}
+			nu := normURL(gu)
+			or := nu
+			if i := strings.IndexByte(nu, '/'); i >= 0 {
+				or = nu[i+1:] // tronque l'hôte → owner/repo
+			}
+			out = append(out, SFTPGitLink{
+				Conn:          c.Name,
+				ConnDefault:   c.Default,
+				Dir:           p.Dir,
+				ProjectName:   p.Name,
+				Slug:          p.Slug,
+				GitURL:        gu,
+				NormURL:       nu,
+				OwnerRepo:     or,
+				GitRef:        p.GitRef,
+				KnownInstance: p.KnownInstance,
+				LastGitSync:   p.LastGitSync,
+				Published:     p.LastGitSync != "",
+			})
+		}
+	}
+	return out, nil
+}

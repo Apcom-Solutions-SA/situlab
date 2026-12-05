@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 
+	"situlab/internal/core"
+
 	"github.com/spf13/cobra"
 )
 
@@ -30,6 +32,12 @@ func cmdMap() *cobra.Command {
 			rows, err := svc.ProjectsLight()
 			if err != nil {
 				return err
+			}
+			// Enrichit la carte des PUBLICATIONS WebDAV (dépôt git → dossier en ligne) : l'agent voit, au
+			// « dire bonjour », non seulement local↔atelier↔vitrine et CORPUS, mais aussi OÙ chaque projet
+			// est réellement publié. Best-effort : sans WebDAV joignable, la carte reste nue (jamais d'échec).
+			if links, lerr := svc.SFTPGitLinks(); lerr == nil {
+				core.AttachWebDAVPublications(rows, links)
 			}
 			// Tri : KERNEL d'abord, puis spokes, puis par tag, puis par nom.
 			sort.SliceStable(rows, func(i, j int) bool {
@@ -73,6 +81,21 @@ func cmdMap() *cobra.Command {
 					fmt.Fprintf(cmd.OutOrStdout(), "    atelier : %s/%s @ %s\n", p.Atelier.Owner, p.Atelier.Repo, p.Atelier.Instance)
 					fmt.Fprintf(cmd.OutOrStdout(), "    local   : %s\n", local)
 					fmt.Fprintf(cmd.OutOrStdout(), "    vitrines: %d (production ; reliées par promotion)\n", p.Vitrines)
+					// Publications WebDAV (v1.22.10) : où l'arbre de l'atelier est déposé en ligne, et quand.
+					for _, w := range p.WebDAV {
+						dir := w.Dir
+						if dir == "" {
+							dir = "(racine)"
+						}
+						when := "jamais publié depuis ce poste"
+						if w.Published {
+							when = "publié"
+							if w.LastGitSync != "" {
+								when += " le " + w.LastGitSync
+							}
+						}
+						fmt.Fprintf(cmd.OutOrStdout(), "    webdav  : %s → %s  (%s)\n", w.Conn, dir, when)
+					}
 					// Correspondance CORPUS↔dépôt (v1.18.2) : fichiers/dossiers cloud reliés à ce projet,
 					// filtrés par le périmètre autorisé. [IA:actif/partiel/inactif] = cet agent voit-il ce chemin.
 					for _, c := range p.Corpus {
