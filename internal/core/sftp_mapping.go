@@ -198,8 +198,8 @@ type SFTPGitLink struct {
 	ProjectName   string `json:"project_name,omitempty"`
 	Slug          string `json:"slug,omitempty"`
 	GitURL        string `json:"git_url"`
-	NormURL       string `json:"norm_url"`             // host/owner/repo — clé de matching
-	OwnerRepo     string `json:"owner_repo"`           // owner/repo (sans hôte) — matching par instance connue
+	NormURL       string `json:"norm_url"`   // host/owner/repo — clé de matching
+	OwnerRepo     string `json:"owner_repo"` // owner/repo (sans hôte) — matching par instance connue
 	GitRef        string `json:"git_ref,omitempty"`
 	KnownInstance string `json:"known_instance,omitempty"`
 	LastGitSync   string `json:"last_git_sync,omitempty"`

@@ -2,6 +2,14 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.11] — 2026-12-05
+
+Republication **propre** de 1.22.10 (boucle git ↔ WebDAV + carte agent). La promotion vitrine de
+1.22.10 restait bloquée sur l'étape **Format (gofmt)** de la CI : trois fichiers n'étaient pas
+formatés (alignement des commentaires de champs dans `internal/core/sftp.go`, `sftp_mapping.go`,
+`projectboard.go`). 1.22.11 intègre ce correctif de formatage ; aucune modification fonctionnelle par
+rapport à 1.22.10. Tout le dépôt passe `gofmt` et `go vet`, suite de tests verte.
+
 ## [1.22.10] — 2026-12-05
 
 Version de **production**. La boucle d'interaction **git ↔ WebDAV** se referme dans les deux sens,

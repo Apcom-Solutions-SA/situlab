@@ -151,8 +151,8 @@ type SFTPProgress struct {
 	Created     int    `json:"created"`
 	Overwritten int    `json:"overwritten"`
 	Skipped     int    `json:"skipped"`
-	OK          bool   `json:"ok"`     // (phase "done") succès global
-	Err         string `json:"err"`    // (phase "done") raison de l'échec, le cas échéant
+	OK          bool   `json:"ok"`  // (phase "done") succès global
+	Err         string `json:"err"` // (phase "done") raison de l'échec, le cas échéant
 	DryRun      bool   `json:"dry_run"`
 }
 
