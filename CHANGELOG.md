@@ -2,6 +2,32 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.9] — 2026-12-05
+
+Deux apports sur la **publication depuis git** : un correctif de blocage et une visibilité complète.
+
+### Corrigé
+
+- **Plus de « publication depuis git » qui tourne dans le vide puis échoue « exit status 1 ».**
+  `git archive` complète son flux tar par du padding de bloc APRÈS le marqueur de fin ; `tar.Reader`
+  s'arrêtait à ce marqueur sans vider le reste. Dès que l'arbre dépassait le tampon d'un pipe de l'OS
+  (cas des dépôts volumineux, ex. la maquette lab.mybmapp avec son gros `instance-bm.html`), git
+  restait bloqué sur l'écriture résiduelle jusqu'au délai interne (≈60 s), se prenait un EPIPE, puis
+  sortait en erreur alors que l'archive extraite était pourtant COMPLÈTE. `internal/gitx/export.go`
+  draine désormais le flux jusqu'à EOF avant d'attendre la fin de git. Test de non-régression ajouté
+  (`TestExportRefLargeFile` : un fichier de 2 Mio s'exporte en < 1 s au lieu de bloquer puis échouer).
+- **Échec d'export enfin PARLANT.** En cas d'erreur, `git archive` ne renvoyait qu'un opaque
+  « exit status 1 ». La stderr de git est maintenant capturée et sa dernière ligne remonte la vraie
+  raison (ex. « fatal: not a valid object name »).
+
+### Ajouté
+
+- **Suivi visuel d'une publication (comme l'arrêt et les sauvegardes).** Un panneau montre CHAQUE
+  étape d'un dépôt WebDAV/SFTP — préparation de la source (clonage puis extraction de l'arbre git),
+  connexion, puis fichier par fichier (créés / écrasés / ignorés) — et le bilan final : succès, ou
+  **échec AVEC SA RAISON**. Nouveau flux d'événements cœur→UI « sftp:progress »
+  (`SFTPProgress`, `SetSFTPProgress`), câblé dans la fenêtre. Fini le « ça tourne sans rien dire ».
+
 ## [1.22.8] — 2026-12-05
 
 Correction d'un bug de **connexion d'un dépôt WebDAV de publication** : coller un mot de passe

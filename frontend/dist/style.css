@@ -3034,3 +3034,25 @@ button.cst-core.cst-nav:hover { filter: brightness(1.08); box-shadow: 0 0 0 2px 
 .smap-utag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-soft);
   border: 1px solid var(--border); border-radius: var(--r-full); padding: 2px 9px; }
 .smap-utag code { font-size: 10px; color: var(--text); }
+
+/* ===== Suivi visuel d'une publication WebDAV/SFTP (v1.22.9) : panneau flottant ===== */
+.sftp-prog { position: fixed; right: 18px; bottom: 18px; z-index: 1200; width: 340px; max-width: calc(100vw - 36px);
+  background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.28); padding: 12px 14px; color: var(--text); font-size: 13px; }
+.sftp-prog.hidden { display: none; }
+.sftp-prog .sp-head { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+.sftp-prog .sp-title { flex: 1; font-size: 13px; }
+.sftp-prog .sp-x { background: none; border: 0; color: var(--text-faint); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; }
+.sftp-prog .sp-x:hover { color: var(--text); }
+.sftp-prog .sp-ico { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--accent); border-top-color: transparent; animation: sp-spin .8s linear infinite; }
+.sftp-prog.sp-ok  .sp-ico { border-color: var(--ok); border-top-color: var(--ok); animation: none; }
+.sftp-prog.sp-ko  .sp-ico { border-color: var(--danger); border-top-color: var(--danger); animation: none; }
+.sftp-prog .sp-step { margin-bottom: 7px; line-height: 1.35; word-break: break-word; }
+.sftp-prog.sp-ko .sp-step { color: var(--danger); }
+.sftp-prog .sp-bar { height: 6px; background: var(--bg-sunken); border-radius: var(--r-full); overflow: hidden; }
+.sftp-prog .sp-bar > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: var(--r-full); transition: width .2s ease; }
+.sftp-prog .sp-bar.sp-indet > i { width: 40% !important; animation: sp-indet 1.1s ease-in-out infinite; }
+.sftp-prog .sp-file { margin-top: 6px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sftp-prog .sp-counts { margin-top: 3px; font-size: 11.5px; }
+@keyframes sp-spin { to { transform: rotate(360deg); } }
+@keyframes sp-indet { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }

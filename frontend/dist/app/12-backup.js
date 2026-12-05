@@ -399,6 +399,9 @@ function installBackupProgress() {
   try { window.runtime.EventsOn("backup:close-prompt", (list) => bkCloseChoice(Array.isArray(list) ? list : [])); } catch (_) {}
   // 1.18.5 : suivi visuel des purges d'agent + modale INTELLIGENTE de fermeture (sauvegarde + purge).
   try { window.runtime.EventsOn("agentpurge:progress", (ev) => agPurgeOnProgress(ev || {})); } catch (_) {}
+  // 1.22.9 : suivi visuel des DÉPÔTS WebDAV/SFTP (publication, « depuis git » compris) — l'utilisateur
+  // voit chaque étape, ce qui réussit, ce qui échoue et pourquoi (défini dans 18-sftp.js).
+  try { window.runtime.EventsOn("sftp:progress", (ev) => sftpOnProgress(ev || {})); } catch (_) {}
   try { window.runtime.EventsOn("close:prompt", (p) => closePromptModal(p || {})); } catch (_) {}
   // Fin des actions de fermeture (#4, 1.19) : plus d'auto-close — on montre le bilan et un bouton explicite.
   try { window.runtime.EventsOn("close:done", () => closeDoneScreen()); } catch (_) {}

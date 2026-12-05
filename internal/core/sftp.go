@@ -133,6 +133,38 @@ type SFTPSource struct {
 	Ref  string `json:"ref"`  // git : branche/tag/commit (défaut HEAD) — fichiers SUIVIS de ce ref
 }
 
+// SFTPProgress : état d'avancement d'un DÉPÔT (publication WebDAV/SFTP, « depuis git » compris), poussé
+// vers l'UI pour un suivi VISUEL — l'utilisateur voit ce qui se passe, ce qui réussit, ce qui échoue et
+// pourquoi (comme l'arrêt et les sauvegardes). Un seul relais, câblé par l'App sur « sftp:progress ».
+type SFTPProgress struct {
+	Active    bool   `json:"active"`
+	Conn      string `json:"conn"`
+	RemoteDir string `json:"remote_dir"`
+	// Phase : clone | export | connect | scan | upload | done.
+	Phase  string `json:"phase"`
+	Detail string `json:"detail"` // libellé humain de l'étape (ex. « clonage du dépôt git… »)
+	// Progression fichier par fichier (phases scan/upload).
+	Index int    `json:"index"` // fichier courant (1-based)
+	Total int    `json:"total"` // total de fichiers
+	File  string `json:"file"`  // chemin relatif du fichier courant
+	// Bilan courant/finale.
+	Created     int    `json:"created"`
+	Overwritten int    `json:"overwritten"`
+	Skipped     int    `json:"skipped"`
+	OK          bool   `json:"ok"`     // (phase "done") succès global
+	Err         string `json:"err"`    // (phase "done") raison de l'échec, le cas échéant
+	DryRun      bool   `json:"dry_run"`
+}
+
+// SetSFTPProgress enregistre le relais d'avancement des dépôts (posé au démarrage par l'App).
+func (s *Service) SetSFTPProgress(fn func(SFTPProgress)) { s.sftpProg = fn }
+
+func (s *Service) emitSFTP(ev SFTPProgress) {
+	if s.sftpProg != nil {
+		s.sftpProg(ev)
+	}
+}
+
 // SFTPFileOp décrit le sort d'UN fichier dans un dépôt (plan ou exécution).
 type SFTPFileOp struct {
 	Rel       string    `json:"rel"`                  // chemin relatif (lisible)
@@ -578,7 +610,7 @@ func (s *Service) authorizeSFTPDeposit(pin string) error {
 }
 
 // sftpDeposit est le moteur commun plan/exécution. dryRun=true n'écrit rien.
-func (s *Service) sftpDeposit(name, remoteDir string, src SFTPSource, onExist string, dryRun bool) (*SFTPDepositReport, error) {
+func (s *Service) sftpDeposit(name, remoteDir string, src SFTPSource, onExist string, dryRun bool) (rep *SFTPDepositReport, err error) {
 	switch onExist {
 	case "", SFTPOnExistNewer:
 		onExist = SFTPOnExistNewer
@@ -587,7 +619,24 @@ func (s *Service) sftpDeposit(name, remoteDir string, src SFTPSource, onExist st
 		return nil, fmt.Errorf("stratégie inconnue : %q (newer | overwrite | skip)", onExist)
 	}
 
-	root, cleanup, err := s.materializeSource(src)
+	// Suivi VISUEL : on pousse chaque étape vers l'UI (événement "sftp:progress").
+	send := func(p SFTPProgress) {
+		p.Active, p.Conn, p.RemoteDir, p.DryRun = true, name, remoteDir, dryRun
+		s.emitSFTP(p)
+	}
+	// Bilan final TOUJOURS émis (succès OU échec) : l'utilisateur voit l'issue et, le cas échéant, la raison.
+	defer func() {
+		fin := SFTPProgress{Phase: "done", Conn: name, RemoteDir: remoteDir, DryRun: dryRun, OK: err == nil}
+		if rep != nil {
+			fin.Created, fin.Overwritten, fin.Skipped, fin.Total, fin.Index = rep.Created, rep.Overwritten, rep.Skipped, rep.Total, rep.Total
+		}
+		if err != nil {
+			fin.Err = err.Error()
+		}
+		s.emitSFTP(fin)
+	}()
+
+	root, cleanup, err := s.materializeSource(src, func(phase, detail string) { send(SFTPProgress{Phase: phase, Detail: detail}) })
 	if err != nil {
 		return nil, err
 	}
@@ -597,6 +646,7 @@ func (s *Service) sftpDeposit(name, remoteDir string, src SFTPSource, onExist st
 		return nil, err
 	}
 
+	send(SFTPProgress{Phase: "connect", Detail: "connexion au dépôt WebDAV…"})
 	cl, sc, err := s.depotClientFor(name)
 	if err != nil {
 		return nil, err
@@ -604,9 +654,13 @@ func (s *Service) sftpDeposit(name, remoteDir string, src SFTPSource, onExist st
 	defer cl.Close()
 
 	base := sc.ResolveRemote(remoteDir)
-	rep := &SFTPDepositReport{Conn: sc.Name, RemoteDir: base, Source: sourceLabel(src), DryRun: dryRun}
+	rep = &SFTPDepositReport{Conn: sc.Name, RemoteDir: base, Source: sourceLabel(src), DryRun: dryRun}
+	total := len(files)
+	send(SFTPProgress{Phase: "scan", Detail: fmt.Sprintf("%d fichier(s) à traiter", total), Total: total})
 
-	for _, rel := range files {
+	for i, rel := range files {
+		send(SFTPProgress{Phase: "upload", Index: i + 1, Total: total, File: filepath.ToSlash(rel),
+			Created: rep.Created, Overwritten: rep.Overwritten, Skipped: rep.Skipped})
 		localPath := filepath.Join(root, rel)
 		fi, err := os.Stat(localPath)
 		if err != nil {
@@ -676,8 +730,11 @@ func decideSFTPAction(exists bool, localMod, remoteMod time.Time, onExist string
 
 // materializeSource produit un dossier LOCAL de fichiers prêts à déposer. Pour une source git, extrait
 // les fichiers suivis du ref (dépôt local déjà sur le poste, ou clone transitoire d'une URL publique).
-func (s *Service) materializeSource(src SFTPSource) (root string, cleanup func(), err error) {
+func (s *Service) materializeSource(src SFTPSource, note func(phase, detail string)) (root string, cleanup func(), err error) {
 	cleanup = func() {}
+	if note == nil {
+		note = func(string, string) {}
+	}
 	switch strings.TrimSpace(strings.ToLower(src.Kind)) {
 	case "", "files":
 		p := strings.TrimSpace(src.Path)
@@ -705,6 +762,7 @@ func (s *Service) materializeSource(src SFTPSource) (root string, cleanup func()
 			}
 			tmpClone = dir
 			token, github, baseURL := s.gitAuthForURL(repoDir)
+			note("clone", "clonage du dépôt git…")
 			if _, e := gitx.Clone(repoDir, tmpClone, token, github, baseURL); e != nil {
 				_ = os.RemoveAll(tmpClone)
 				return "", cleanup, fmt.Errorf("clone de %s impossible : %w", repoDir, e)
@@ -718,6 +776,11 @@ func (s *Service) materializeSource(src SFTPSource) (root string, cleanup func()
 			}
 			return "", cleanup, e
 		}
+		ref := src.Ref
+		if strings.TrimSpace(ref) == "" {
+			ref = "HEAD"
+		}
+		note("export", "extraction de l'arbre git ("+ref+")…")
 		if e := gitx.ExportRef(repoDir, src.Ref, tmpExport); e != nil {
 			_ = os.RemoveAll(tmpExport)
 			if tmpClone != "" {

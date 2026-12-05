@@ -415,3 +415,78 @@ function editSFTPModal(c, onDone) {
   });
   el("modal-ok").textContent = "Enregistrer";
 }
+
+/* ======================= Suivi VISUEL d'une publication (v1.22.9) =======================
+ * Panneau flottant piloté par l'événement Wails "sftp:progress" (câblé dans installBackupProgress).
+ * Montre CHAQUE étape d'un dépôt (clone/extraction git → connexion → fichier par fichier) et, à la fin,
+ * le bilan — succès (créés/écrasés/ignorés) OU l'échec AVEC SA RAISON. Fini le « tourne sans rien dire ».
+ */
+function sftpProgEl() {
+  let p = el("sftp-prog");
+  if (p) return p;
+  p = document.createElement("div");
+  p.id = "sftp-prog";
+  p.className = "sftp-prog hidden";
+  p.innerHTML = `<div class="sp-head"><span class="sp-ico"></span><b class="sp-title"></b><button type="button" class="sp-x" aria-label="Fermer">×</button></div>
+    <div class="sp-step"></div>
+    <div class="sp-bar"><i></i></div>
+    <div class="sp-file muted"></div>
+    <div class="sp-counts muted"></div>`;
+  document.body.appendChild(p);
+  p.querySelector(".sp-x").onclick = () => p.classList.add("hidden");
+  return p;
+}
+
+const SFTP_PHASE_LABEL = {
+  clone: "Clonage du dépôt git…",
+  export: "Extraction de l'arbre git…",
+  connect: "Connexion au dépôt WebDAV…",
+  scan: "Analyse des fichiers…",
+  upload: "Envoi des fichiers…",
+};
+
+let _sftpProgHide = null;
+
+function sftpOnProgress(ev) {
+  const p = sftpProgEl();
+  if (_sftpProgHide) { clearTimeout(_sftpProgHide); _sftpProgHide = null; }
+  p.classList.remove("hidden", "sp-ok", "sp-ko", "sp-run");
+  const sim = ev.dry_run ? "Simulation — " : "";
+  const bar = p.querySelector(".sp-bar"), barI = p.querySelector("i"), fileL = p.querySelector(".sp-file"), cnt = p.querySelector(".sp-counts");
+
+  if (ev.phase === "done") {
+    const counts = `${ev.created || 0} créé(s) · ${ev.overwritten || 0} écrasé(s) · ${ev.skipped || 0} ignoré(s)`;
+    if (ev.ok) {
+      p.classList.add("sp-ok");
+      p.querySelector(".sp-title").textContent = sim ? "Simulation terminée" : "Publication réussie";
+      p.querySelector(".sp-step").textContent = counts;
+      fileL.textContent = ""; cnt.textContent = "";
+      bar.style.display = "none";
+      _sftpProgHide = setTimeout(() => p.classList.add("hidden"), 4200); // auto-escamotage sur succès
+    } else {
+      p.classList.add("sp-ko");
+      p.querySelector(".sp-title").textContent = "Échec de la publication";
+      // LA RAISON, enfin visible (ex. « git archive main a échoué : fatal: … »).
+      p.querySelector(".sp-step").textContent = ev.err || "raison inconnue";
+      fileL.textContent = ev.file ? "Dernier fichier : " + ev.file : "";
+      cnt.textContent = counts;
+      bar.style.display = "none";
+    }
+    return;
+  }
+
+  p.classList.add("sp-run");
+  bar.style.display = "";
+  p.querySelector(".sp-title").textContent = sim ? "Simulation d'une publication" : "Publication en cours";
+  p.querySelector(".sp-step").textContent = sim + (ev.detail || SFTP_PHASE_LABEL[ev.phase] || "…");
+  if (ev.phase === "upload" && ev.total > 0) {
+    barI.style.width = Math.round((ev.index / ev.total) * 100) + "%";
+    bar.classList.remove("sp-indet");
+    fileL.textContent = `${ev.index}/${ev.total} · ${ev.file || ""}`;
+    cnt.textContent = `${ev.created || 0} créé(s) · ${ev.overwritten || 0} écrasé(s) · ${ev.skipped || 0} ignoré(s)`;
+  } else {
+    bar.classList.add("sp-indet"); // étape sans décompte : jauge indéterminée
+    barI.style.width = "100%";
+    fileL.textContent = ""; cnt.textContent = "";
+  }
+}

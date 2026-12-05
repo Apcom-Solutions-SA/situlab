@@ -86,6 +86,14 @@ func (a *App) startup(ctx context.Context) {
 			wailsrt.EventsEmit(a.ctx, "agentpurge:progress", ev)
 		}
 	})
+	// Suivi VISUEL des DÉPÔTS WebDAV/SFTP (publication, « depuis git » compris) : on relaie chaque étape
+	// vers l'UI (préparation de la source, connexion, fichier par fichier, bilan). L'utilisateur voit ce
+	// qui se passe, ce qui réussit et ce qui échoue — comme l'arrêt et les sauvegardes.
+	a.svc.SetSFTPProgress(func(ev core.SFTPProgress) {
+		if a.ctx != nil {
+			wailsrt.EventsEmit(a.ctx, "sftp:progress", ev)
+		}
+	})
 	// Rafraîchissement FORCÉ de l'interface dès qu'une mutation git aboutit (optimisation 1.20) : plus
 	// besoin d'attendre la récupération périodique ni de redémarrer. Le cœur signale à la libération du
 	// verrou de dépôt (gestes locaux/distants) ; démon et fenêtre signalent en plus les gestes d'API

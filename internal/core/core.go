@@ -121,6 +121,10 @@ type Service struct {
 	bkProg func(BackupProgress)
 	// agProg : avancement des purges d'agent IA, poussé vers l'UI (posé au démarrage).
 	agProg func(AgentPurgeProgress)
+	// sftpProg : avancement d'un DÉPÔT WebDAV/SFTP (publication, y compris « depuis git »), poussé vers
+	// l'UI (événement "sftp:progress"). Montre à l'utilisateur chaque étape : préparation de la source
+	// (clone/extraction git), connexion, puis fichier par fichier (créé/écrasé/ignoré), et le bilan.
+	sftpProg func(SFTPProgress)
 	// gitChg : signal « l'état git a changé » (mutation locale ou distante). Posé au démarrage, câblé
 	// par l'App sur un événement Wails « git:changed » pour FORCER le rafraîchissement de l'UI sans
 	// attendre la récupération périodique (optimisation 1.20).

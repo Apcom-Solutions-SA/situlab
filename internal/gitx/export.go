@@ -5,6 +5,7 @@ package gitx
 
 import (
 	"archive/tar"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -27,6 +28,10 @@ func ExportRef(dir, ref, destDir string) error {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "-C", dir, "archive", "--format=tar", ref)
 	hideProcess(cmd) // Windows : pas de console qui s'ouvre à la publication (même garde que gitx.go)
+	// On CAPTURE la stderr de git : sans elle, un échec ne remontait que « exit status 1 », sans la
+	// moindre raison (ref inconnue, dépôt sans commit…). Un buffer est drainé par Go → aucun blocage.
+	var errb bytes.Buffer
+	cmd.Stderr = &errb
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -35,12 +40,24 @@ func ExportRef(dir, ref, destDir string) error {
 		return err
 	}
 	exErr := extractTar(stdout, destDir)
-	// On draine/attend la fin de git quoi qu'il arrive (évite un process zombie).
+	// On VIDE le reste du flux jusqu'à EOF. `git archive` complète son tar par du padding de bloc
+	// APRÈS le marqueur de fin ; tar.Reader s'arrête à ce marqueur, laissant ces octets dans le pipe.
+	// Sans ce drainage, dès que la sortie dépasse le tampon du pipe (OS), git bloque sur l'écriture
+	// résiduelle puis se prend un EPIPE à la fermeture → il sort en ERREUR (exit 1, stderr souvent
+	// vide sur Windows) alors que l'archive extraite est pourtant COMPLÈTE. Symptôme observé : la
+	// « publication depuis git » échouait « exit status 1 » (sans raison) sur les dépôts volumineux.
+	_, _ = io.Copy(io.Discard, stdout)
+	// On attend la fin de git quoi qu'il arrive (évite un process zombie).
 	waitErr := cmd.Wait()
 	if exErr != nil {
 		return exErr
 	}
 	if waitErr != nil {
+		if msg := strings.TrimSpace(errb.String()); msg != "" {
+			// Dernière ligne de git = la plus parlante (ex. « fatal: not a valid object name: main »).
+			lines := strings.Split(msg, "\n")
+			return fmt.Errorf("git archive %s a échoué : %s", ref, strings.TrimSpace(lines[len(lines)-1]))
+		}
 		return fmt.Errorf("git archive %s a échoué : %w", ref, waitErr)
 	}
 	return nil
