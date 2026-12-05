@@ -26,6 +26,7 @@ func ExportRef(dir, ref, destDir string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "-C", dir, "archive", "--format=tar", ref)
+	hideProcess(cmd) // Windows : pas de console qui s'ouvre à la publication (même garde que gitx.go)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err

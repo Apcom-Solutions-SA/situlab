@@ -2,6 +2,18 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.7] — 2026-12-05
+
+Correction d'un bug Windows : lors d'une **publication depuis git**, une fenêtre console grise
+(`git.exe`) apparaissait brièvement. L'export de l'arbre d'un ref (`git archive`, via `ExportRef`)
+était le seul appel git à ne pas masquer sa console, contrairement à tous les autres.
+
+### Corrigé
+
+- **Plus de fenêtre console à la publication depuis git.** `internal/gitx/export.go` applique
+  désormais la même garde `hideProcess` (`CREATE_NO_WINDOW`) que le reste de `gitx` : le sous-processus
+  `git archive` n'alloue plus de console sur Windows. Aucun changement de comportement ailleurs.
+
 ## [1.22.6] — 2026-12-05
 
 Cohérence de vocabulaire : puisque le transport de dépôt est désormais **WebDAV** (HTTPS/443), toute
