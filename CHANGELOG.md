@@ -2,6 +2,34 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.4] — 2026-12-05
+
+Le lien « dossier de dépôt ↔ dépôt git » passe à la bonne altitude. La **source de vérité** devient le
+**serveur de dépôt** (lab.apcom ≥ 0.3), **par projet** : SituLab lit ce mapping via l'accès de dépôt et
+l'affiche **par dossier**. Un accès « tout l'espace » voit ainsi, pour chacun de ses dossiers, le dépôt
+git lié — ce qu'un lien unique au niveau de la connexion (1.22.2) ne pouvait pas décrire.
+
+### Ajouté
+
+- **Mapping « dossiers ↔ dépôts git ».** Pour une connexion de dépôt, SituLab liste les dossiers que
+  l'accès autorise et, pour chacun, le dépôt git lié (URL + réf). Lu depuis `GET /api/espace/mapping`
+  du serveur (auth HTTP Basic = les identifiants de l'accès ; la **portée** de l'accès — tout l'espace
+  ou un projet — borne exactement ce qui est renvoyé). Surface complète : **fenêtre** (panneau « Dépôts
+  git liés » dans la vue Dépôt SFTP), **CLI** `situlab sftp mapping`, **MCP** `sftp_mapping`.
+- **Croisement avec les instances git.** Chaque dépôt git du mapping est croisé avec les instances git
+  connues de SituLab : s'il appartient à l'une d'elles, il reste clonable **même privé** via son jeton
+  (champ `known_instance`). Le mapping « cerne l'environnement de travail » pour l'humain **et** l'agent.
+- **Mise à jour git PAR DOSSIER.** Chaque dossier lié affiche son dépôt git et un bouton « Mettre à jour
+  (git) » (prévisualisation puis dépôt sous PIN) qui publie la branche vers **ce** dossier — réutilise le
+  moteur de dépôt existant (source = git).
+
+### Changé
+
+- **Le lien git n'est plus porté par la connexion.** Les champs « dépôt git lié » du formulaire de
+  connexion (1.22.2) sont retirés : le lien se pose désormais sur le **projet**, dans l'interface
+  lab.apcom, et SituLab l'expose par dossier. Un serveur de dépôt générique sans endpoint de mapping
+  reste pleinement utilisable (dépôt de fichiers ou `sftp deposit --from-git <url>`).
+
 ## [1.22.3] — 2026-12-04
 
 Correctif d'intégration continue : **aucun changement fonctionnel de l'application** (code, interface et

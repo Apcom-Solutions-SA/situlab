@@ -104,6 +104,51 @@ func cmdSFTP() *cobra.Command {
 		},
 	}
 
+	// --- mapping (dossiers ↔ dépôts git, lu depuis le serveur) ---
+	var mapConn string
+	mapping := &cobra.Command{
+		Use:   "mapping",
+		Short: "Mapping des dossiers de dépôt accessibles ↔ dépôts git liés (lu depuis le serveur, ex. lab.apcom)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			m, err := svc.SFTPGitMapping(mapConn)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, m, func() {
+				w := cmd.OutOrStdout()
+				if !m.Supported {
+					fmt.Fprintf(w, "Pas de mapping git sur « %s »", m.Conn)
+					if m.Note != "" {
+						fmt.Fprintf(w, " — %s", m.Note)
+					}
+					fmt.Fprintln(w)
+					return
+				}
+				fmt.Fprintf(w, "%s (%s v%s) — accès « %s », portée %s\n", m.Conn, m.Service, m.Version, m.Account, m.Scope)
+				if len(m.Projects) == 0 {
+					fmt.Fprintln(w, "  (aucun projet accessible)")
+					return
+				}
+				for _, p := range m.Projects {
+					dir := p.Dir
+					if dir == "" {
+						dir = "(racine)"
+					}
+					git := "— pas de dépôt git lié"
+					if p.GitURL != "" {
+						git = p.GitURL + "@" + p.GitRef
+						if p.KnownInstance != "" {
+							git += "  [instance « " + p.KnownInstance + " » : clone privé via jeton]"
+						}
+					}
+					fmt.Fprintf(w, "  %-24s %-10s %s\n", dir, p.Visibility, git)
+				}
+			})
+		},
+	}
+	mapping.Flags().StringVar(&mapConn, "conn", "", "dépôt SFTP (défaut : le dépôt par défaut)")
+
 	remove := &cobra.Command{
 		Use: "remove <nom>", Short: "Supprime un dépôt SFTP (et son secret)", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -252,6 +297,6 @@ func cmdSFTP() *cobra.Command {
 	}
 	addSourceFlags(deposit, &dpConn, &dpFiles, &dpGit, &dpRef, &dpOn, &dpLink)
 
-	c.AddCommand(add, list, remove, def, ls, plan, deposit)
+	c.AddCommand(add, list, mapping, remove, def, ls, plan, deposit)
 	return c
 }

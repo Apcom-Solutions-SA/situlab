@@ -159,6 +159,7 @@ const (
 	OpSFTPLs      = "sftp.ls"      // contenu d'un dossier distant (taille + date)
 	OpSFTPPlan    = "sftp.plan"    // plan d'un dépôt (dry-run : créés/écrasés/ignorés, sans écrire)
 	OpSFTPDeposit = "sftp.deposit" // déposer des fichiers (écriture → PIN)
+	OpSFTPMapping = "sftp.mapping" // mapping dossiers de dépôt ↔ dépôts git liés (lu depuis le serveur)
 	// Journal local des opérations (1.20) : lecture + réglage du niveau + purge. Pas de PIN (réglage
 	// local, aucun secret). journal.level sans valeur = lecture du niveau courant.
 	OpJournalRead  = "journal.read"

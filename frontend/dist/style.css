@@ -2983,8 +2983,20 @@ button.cst-core.cst-nav:hover { filter: brightness(1.08); box-shadow: 0 0 0 2px 
 .version-btn .ver-dot { display: none; }
 .version-btn .ver-upd-tag { margin-left: 6px; font-size: 10px; font-weight: 700; letter-spacing: .04em; color: var(--warn); background: var(--warn-soft); padding: 1px 6px; border-radius: var(--r-full); vertical-align: middle; white-space: nowrap; }
 
-/* --- SFTP (v1.22.2) : dépôt lié à un dépôt git — finitions scopées --- */
+/* --- SFTP (v1.22.2+) : explorateur + mapping dossiers ↔ dépôts git — finitions scopées --- */
 .sftp-browse-head { border-bottom: 1px solid var(--border); padding-bottom: var(--sp-2); }
 .sftp-browse-head .conn-meta code { background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 1px 6px; border-radius: 5px; }
-#sftp-gitupd { transition: box-shadow var(--t-fast), filter var(--t-fast); }
-#sftp-gitupd:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+
+/* Panneau « Dépôts git liés » (v1.22.4) : mapping par dossier lu depuis le serveur (lab.apcom). */
+.sftp-map { margin: var(--sp-2) 0 0; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.sftp-map:empty { display: none; }
+.sftp-map-head { display: flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 12px; font-weight: 600; color: var(--text-soft); background: color-mix(in srgb, var(--accent) 7%, transparent); border-bottom: 1px solid var(--border); }
+.sftp-map-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.sftp-map-row:first-of-type { border-top: 0; }
+.sftp-map-id { flex: 0 0 auto; min-width: 150px; }
+.sftp-map-id code { font-size: 11px; }
+.sftp-map-git { flex: 1 1 auto; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.sftp-map-act { flex: 0 0 auto; margin-left: auto; }
+.sftp-map-act .btn { transition: box-shadow var(--t-fast), filter var(--t-fast); }
+.sftp-map-act .btn:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.sftp-map-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; color: var(--ok); background: var(--ok-soft, color-mix(in srgb, var(--ok) 15%, transparent)); padding: 1px 7px; border-radius: var(--r-full); vertical-align: middle; }

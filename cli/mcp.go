@@ -569,6 +569,8 @@ func mcpTools() []mcpTool {
 		// distante. La configuration des connexions reste à l'humain (fenêtre/CLI).
 		{"sftp_connections", "Liste les dépôts SFTP configurés (noms/hôtes, aucun secret).", obj(map[string]any{}),
 			func(a map[string]any) (any, error) { return svc.SFTPConns() }},
+		{"sftp_mapping", "MAPPING de l'environnement de travail d'un dépôt : les dossiers accessibles et, pour chacun, le dépôt git lié (source de vérité = le serveur, ex. lab.apcom). Chaque dossier porte son git_url/git_ref et, si le dépôt appartient à une instance SituLab connue, known_instance (clone privé possible via son jeton). Utilise-le pour savoir quel dossier publier depuis quel dépôt git, puis sftp_plan/sftp_deposit avec source=git, path=git_url, ref=git_ref, remote_dir=dir.", obj(map[string]any{"conn": strProp("dépôt SFTP (vide = défaut)")}),
+			func(a map[string]any) (any, error) { return svc.SFTPGitMapping(argStr(a, "conn")) }},
 		{"sftp_ls", "Liste un dossier distant d'un dépôt SFTP, avec la TAILLE et la DATE de chaque fichier (pour comparer à ta source avant de déposer).", obj(map[string]any{"conn": strProp("dépôt SFTP (vide = défaut)"), "dir": strProp("dossier distant (défaut : racine)")}),
 			func(a map[string]any) (any, error) {
 				dir := argStr(a, "dir")

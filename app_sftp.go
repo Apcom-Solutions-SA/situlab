@@ -122,6 +122,16 @@ func (a *App) SFTPUpdateFromGit(conn, remoteDir, onExist, pin string) (*core.SFT
 	return rep, err
 }
 
+// SFTPGitMapping renvoie, pour une connexion de dépôt, la liste des dossiers accessibles et leur dépôt
+// git lié (source de vérité = le serveur, ex. lab.apcom ; croisé avec les instances git connues). Lecture
+// seule : alimente l'affichage « par dossier » et la mise à jour git par dossier. FENÊTRE.
+func (a *App) SFTPGitMapping(conn string) (*core.SFTPMapping, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.SFTPGitMapping(conn)
+}
+
 // SFTPPickFolder ouvre le sélecteur de dossier natif (source « fichiers » d'un dépôt). Renvoie le
 // chemin choisi (vide si annulé).
 func (a *App) SFTPPickFolder() (string, error) {

@@ -745,6 +745,12 @@ func (r *remote) SFTPDeposit(conn, remoteDir, srcKind, srcPath, srcRef, onExist 
 	return &rep, err
 }
 
+func (r *remote) SFTPGitMapping(conn string) (*core.SFTPMapping, error) {
+	var m core.SFTPMapping
+	err := r.call(daemon.OpSFTPMapping, daemon.Args{SFTP: conn}, &m)
+	return &m, err
+}
+
 // --- Sauvegardes git → cloud (v1.10) ---
 
 func (r *remote) Backups() ([]config.BackupPlan, error) {

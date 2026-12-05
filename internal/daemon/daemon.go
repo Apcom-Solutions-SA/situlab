@@ -743,6 +743,10 @@ func (d *Daemon) dispatch(op string, a Args) (any, error) {
 		return d.withSession(func() (any, error) {
 			return d.svc.SFTPPlan(a.SFTP, a.RemoteDir, sftpSourceOf(a), a.OnExist)
 		})
+	case OpSFTPMapping:
+		return d.withSession(func() (any, error) {
+			return d.svc.SFTPGitMapping(a.SFTP)
+		})
 	case OpSFTPDeposit:
 		// Publication en ligne : PIN TOUJOURS (geste sensible). L'agent prépare, l'humain débloque.
 		intent := clampIntent(a.Intent)
