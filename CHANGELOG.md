@@ -2,6 +2,20 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.3] — 2026-12-04
+
+Correctif d'intégration continue : **aucun changement fonctionnel de l'application** (code, interface et
+CLI identiques à la 1.22.2). Durcit la chaîne de publication macOS pour qu'un aléa des runners ne bloque
+plus une release saine.
+
+### Corrigé
+
+- **Empaquetage macOS (.dmg) résilient.** `hdiutil create` tombait par intermittence sur « Resource busy »
+  sur les runners macOS de la forge (le `.app` fraîchement écrit est encore indexé par Spotlight/mds, ou le
+  volume n'est pas détaché), faisant échouer le job `build-installers / macos` d'une release par ailleurs
+  verte. L'étape force désormais un `sync` puis réessaie l'image disque jusqu'à cinq fois avec une pause :
+  un flake d'infrastructure ne fait plus rougir la publication.
+
 ## [1.22.2] — 2026-12-04
 
 Version mineure : **publication de fichiers par SFTP**, avec **dépôt WebDAV sur HTTPS** (publier même

@@ -141,8 +141,24 @@ jobs:
 
       - name: Empaqueter (.dmg)
         run: |
-          hdiutil create -volname "SituLab" -srcfolder "build/bin/SituLab.app" \
-            -ov -format UDZO "SituLab-${{ steps.ver.outputs.v }}-macos-universal.dmg"
+          APP="build/bin/SituLab.app"
+          OUT="SituLab-${{ steps.ver.outputs.v }}-macos-universal.dmg"
+          # hdiutil renvoie par intermittence « Resource busy » sur les runners macOS (le .app
+          # fraîchement écrit est encore indexé par Spotlight/mds, ou le volume n'est pas détaché).
+          # Ce n'est pas une erreur de notre code → on force un flush puis on réessaie. Sans ça, un
+          # flake d'infra fait rougir une release par ailleurs saine.
+          sync
+          for i in 1 2 3 4 5; do
+            rm -f "$OUT"
+            if hdiutil create -volname "SituLab" -srcfolder "$APP" -ov -format UDZO "$OUT"; then
+              echo "dmg créé (tentative $i/5)"
+              exit 0
+            fi
+            echo "hdiutil a échoué (tentative $i/5) — pause 15 s puis nouvel essai…"
+            sleep 15
+          done
+          echo "::error::hdiutil create a échoué après 5 tentatives"
+          exit 1
 
       - uses: actions/upload-artifact@v4
         with:
