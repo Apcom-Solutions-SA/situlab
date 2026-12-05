@@ -40,6 +40,7 @@ type SFTPMappedProject struct {
 	GitURL        string `json:"git_url,omitempty"`
 	GitRef        string `json:"git_ref,omitempty"`
 	KnownInstance string `json:"known_instance,omitempty"` // instance SituLab hébergeant ce dépôt git (clone privé possible via son jeton), si connue et unique
+	LastGitSync   string `json:"last_git_sync,omitempty"`  // date RFC3339 de la dernière publication git réussie vers CE dossier (locale à ce poste)
 }
 
 // SFTPMapping : vue « projets accessibles ↔ dépôts git » d'une connexion de dépôt, pour l'humain et
@@ -174,6 +175,8 @@ func (s *Service) SFTPGitMapping(name string) (*SFTPMapping, error) {
 			if mp.GitRef == "" {
 				mp.GitRef = "main"
 			}
+			// Date de la dernière publication git vers ce dossier (mémoire locale de ce poste).
+			mp.LastGitSync = sc.GitSyncAt(mp.Dir)
 		}
 		out.Projects = append(out.Projects, mp)
 	}

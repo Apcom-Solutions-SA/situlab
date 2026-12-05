@@ -2988,15 +2988,49 @@ button.cst-core.cst-nav:hover { filter: brightness(1.08); box-shadow: 0 0 0 2px 
 .sftp-browse-head .conn-meta code { background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 1px 6px; border-radius: 5px; }
 
 /* Panneau « Dépôts git liés » (v1.22.4) : mapping par dossier lu depuis le serveur (lab.apcom). */
-.sftp-map { margin: var(--sp-2) 0 0; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
-.sftp-map:empty { display: none; }
-.sftp-map-head { display: flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 12px; font-weight: 600; color: var(--text-soft); background: color-mix(in srgb, var(--accent) 7%, transparent); border-bottom: 1px solid var(--border); }
-.sftp-map-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
-.sftp-map-row:first-of-type { border-top: 0; }
-.sftp-map-id { flex: 0 0 auto; min-width: 150px; }
-.sftp-map-id code { font-size: 11px; }
-.sftp-map-git { flex: 1 1 auto; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
-.sftp-map-act { flex: 0 0 auto; margin-left: auto; }
-.sftp-map-act .btn { transition: box-shadow var(--t-fast), filter var(--t-fast); }
-.sftp-map-act .btn:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
-.sftp-map-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; color: var(--ok); background: var(--ok-soft, color-mix(in srgb, var(--ok) 15%, transparent)); padding: 1px 7px; border-radius: var(--r-full); vertical-align: middle; }
+/* === Cartographie des dépôts (v1.22.5) — présentation futuriste =========================== */
+#sftp-map:empty { display: none; }
+.smap { margin: var(--sp-2) 0 0; border: 1px solid var(--border); border-radius: var(--r-md);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 60%),
+    color-mix(in srgb, var(--panel, var(--bg)) 70%, transparent);
+  overflow: hidden; }
+.smap-head { display: flex; align-items: center; gap: 7px; padding: 9px 13px; font-size: 12px;
+  color: var(--text-soft); border-bottom: 1px solid var(--border);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 10%, transparent), transparent); }
+.smap-head b { color: var(--text); letter-spacing: .01em; }
+.smap-count { margin-left: auto; font-size: 10.5px; font-weight: 700; letter-spacing: .03em;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); padding: 2px 9px; border-radius: var(--r-full); }
+.smap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 10px; padding: 12px; }
+.smap-card { position: relative; display: flex; flex-direction: column; gap: 7px; padding: 11px 12px 10px;
+  border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden;
+  background: color-mix(in srgb, var(--panel, var(--bg)) 86%, var(--accent) 4%);
+  transition: border-color var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast); }
+.smap-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: linear-gradient(var(--accent), color-mix(in srgb, var(--accent) 35%, transparent)); }
+.smap-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent), 0 6px 20px -10px color-mix(in srgb, var(--accent) 45%, transparent);
+  transform: translateY(-1px); }
+.smap-card-head { display: flex; align-items: center; gap: 7px; }
+.smap-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok, #34d399); flex: 0 0 auto;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok, #34d399) 60%, transparent); animation: smapPulse 2.6s ease-out infinite; }
+@keyframes smapPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok, #34d399) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
+.smap-name { font-size: 13px; color: var(--text); }
+.smap-dir { font-size: 10.5px; margin-left: auto; color: var(--text-soft);
+  background: color-mix(in srgb, var(--accent) 10%, transparent); padding: 1px 7px; border-radius: var(--r-full); }
+.smap-git { font-size: 11.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.smap-git code { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smap-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 700; letter-spacing: .02em;
+  color: var(--ok); background: color-mix(in srgb, var(--ok) 15%, transparent); padding: 1px 7px; border-radius: var(--r-full); }
+.smap-foot { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.smap-sync { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text-soft); }
+.smap-sync.never { opacity: .6; }
+.smap-upd { margin-left: auto; transition: box-shadow var(--t-fast); }
+.smap-upd:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.smap-blank { padding: 16px; font-size: 12px; color: var(--text-soft); text-align: center; }
+.smap-unlinked { padding: 10px 12px 13px; border-top: 1px dashed var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.smap-sub { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--text-soft); margin-bottom: 2px; }
+.smap-utag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-soft);
+  border: 1px solid var(--border); border-radius: var(--r-full); padding: 2px 9px; }
+.smap-utag code { font-size: 10px; color: var(--text); }

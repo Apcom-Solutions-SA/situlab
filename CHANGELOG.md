@@ -2,6 +2,30 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.5] — 2026-12-05
+
+SituLab assume le **WebDAV comme unique transport de dépôt** (HTTPS/443, VPN-friendly, aucun port à
+ouvrir) : la gestion des connexions devient WebDAV-only, et la cartographie des dépôts gagne une
+présentation **futuriste** qui distingue les dossiers reliés à un dépôt git de ceux encore libres, et
+affiche la **date de dernière publication git** de chaque dossier.
+
+### Modifié
+
+- **Connexions WebDAV-only.** Le formulaire « Connecter un dépôt » ne demande plus qu'une **URL
+  WebDAV**, un **identifiant** et un **mot de passe** (le secret reste chiffré par le PIN). Les champs
+  propres au SFTP (hôte/port, dossier racine, méthode d'authentification, clé privée SSH) disparaissent
+  de l'interface. Les connexions SFTP héritées restent lisibles et se migrent en collant une URL WebDAV.
+- **Cartographie des dépôts (présentation futuriste).** Le panneau « Dépôts git liés » devient une
+  **grille de cartes** : en haut, les dossiers **reliés** à un dépôt git (projet + source git + instance
+  connue + bouton « Publier depuis git ») ; en dessous, les dossiers **libres** (sans dépôt lié, à
+  relier sur lab.apcom), listés sobrement.
+
+### Ajouté
+
+- **Date de dernière publication git, par dossier.** Après chaque publication git réussie vers un
+  dossier, SituLab mémorise la date (localement, sur ce poste) et l'affiche sur la carte du dossier
+  (« publié il y a 3 h », « jamais publié »). Purement informatif, jamais un secret.
+
 ## [1.22.4] — 2026-12-05
 
 Le lien « dossier de dépôt ↔ dépôt git » passe à la bonne altitude. La **source de vérité** devient le

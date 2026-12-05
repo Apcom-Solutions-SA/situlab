@@ -538,7 +538,28 @@ func (s *Service) SFTPDeposit(name, remoteDir string, src SFTPSource, onExist, p
 	if err := s.authorizeSFTPDeposit(pin); err != nil {
 		return nil, err
 	}
-	return s.sftpDeposit(name, remoteDir, src, onExist, false)
+	rep, err := s.sftpDeposit(name, remoteDir, src, onExist, false)
+	if err == nil && src.Kind == "git" {
+		// Publication git réussie : mémoriser la date pour l'afficher dans le mapping (best-effort).
+		s.recordSFTPGitSync(name, remoteDir)
+	}
+	return rep, err
+}
+
+// recordSFTPGitSync mémorise, PAR DOSSIER, la date de la dernière publication git réussie (affichée
+// dans le mapping « dépôts git liés »). Best-effort : une erreur n'invalide jamais le dépôt déjà fait.
+func (s *Service) recordSFTPGitSync(name, remoteDir string) {
+	s.ioMu.Lock()
+	defer s.ioMu.Unlock()
+	cfg, err := config.Load()
+	if err != nil {
+		return
+	}
+	if cfg.SetSFTPGitSync(name, remoteDir, time.Now().UTC().Format(time.RFC3339)) {
+		if cfg.Save() == nil {
+			s.publish(cfg)
+		}
+	}
 }
 
 // authorizeSFTPDeposit : un dépôt publie des fichiers EN LIGNE — geste sensible → PIN TOUJOURS requis

@@ -43,7 +43,11 @@ type SFTPConn struct {
 	Proto   string `json:"proto,omitempty"`    // "" | "sftp" (défaut) | "webdav"
 	GitURL  string `json:"git_url,omitempty"`  // dépôt git LIÉ : mise à jour en 1 clic depuis sa branche (privé OK via les jetons d'instance SituLab)
 	GitRef  string `json:"git_ref,omitempty"`  // réf du dépôt lié (branche/tag/commit) ; défaut « main »
-	Default bool   `json:"default,omitempty"`
+	// GitSync : date (RFC3339) de la DERNIÈRE publication git réussie, PAR DOSSIER (clé = dossier
+	// relatif du projet, ex. « resor »). Alimenté après chaque « Mettre à jour (git) » ; affiché
+	// dans le mapping. Purement informatif (jamais un secret).
+	GitSync map[string]string `json:"git_sync,omitempty"`
+	Default bool              `json:"default,omitempty"`
 }
 
 // IsWebDAV : connexion de dépôt via WebDAV/HTTPS (alternative au SFTP qui passe les VPN
@@ -176,6 +180,29 @@ func (c *Config) SetSFTPGitLink(name, gitURL, gitRef string) bool {
 	sc.GitURL = strings.TrimSpace(gitURL)
 	sc.GitRef = strings.TrimSpace(gitRef)
 	return true
+}
+
+// SetSFTPGitSync mémorise la date (RFC3339) de la dernière publication git réussie pour un DOSSIER
+// (clé = dossier relatif du projet). Purement informatif (affiché dans le mapping). Renvoie false si
+// la connexion n'existe pas.
+func (c *Config) SetSFTPGitSync(name, dir, ts string) bool {
+	sc := c.FindSFTP(name)
+	if sc == nil {
+		return false
+	}
+	if sc.GitSync == nil {
+		sc.GitSync = map[string]string{}
+	}
+	sc.GitSync[strings.Trim(strings.ReplaceAll(strings.TrimSpace(dir), "\\", "/"), "/")] = ts
+	return true
+}
+
+// GitSyncAt renvoie la date de dernière publication git d'un dossier (ou "" si jamais).
+func (c SFTPConn) GitSyncAt(dir string) string {
+	if c.GitSync == nil {
+		return ""
+	}
+	return c.GitSync[strings.Trim(strings.ReplaceAll(strings.TrimSpace(dir), "\\", "/"), "/")]
 }
 
 // RemoveSFTP supprime une connexion SFTP (insensible à la casse). Renvoie le nom réel supprimé (pour
