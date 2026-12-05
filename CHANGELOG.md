@@ -2,6 +2,20 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.8] — 2026-12-05
+
+Correction d'un bug de **connexion d'un dépôt WebDAV de publication** : coller un mot de passe
+(app-password lab.apcom) avec une espace ou un retour-ligne final — fréquent à la copie — provoquait
+un échec « identifiant ou mot de passe refusé par le cloud », alors que les identifiants étaient bons.
+
+### Corrigé
+
+- **Mot de passe WebDAV trimmé à la connexion et à l'édition d'un dépôt de publication.**
+  `internal/core/sftp.go` applique `strings.TrimSpace` au secret dans les branches WebDAV (création
+  et mise à jour), comme le faisait déjà le backup cloud (`internal/core/cloud.go`). Un app-password
+  WebDAV n'a jamais d'espace signifiante aux extrémités ; l'espace/retour parasite d'un collage ne
+  déclenche plus un 401. Les mots de passe **SFTP** restent intacts (non trimmés, par prudence).
+
 ## [1.22.7] — 2026-12-05
 
 Correction d'un bug Windows : lors d'une **publication depuis git**, une fenêtre console grise

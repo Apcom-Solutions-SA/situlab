@@ -198,6 +198,10 @@ func (s *Service) AddSFTP(name, host string, port int, user, auth, rootDir, secr
 	webDAV := strings.HasPrefix(strings.ToLower(host), "http://") || strings.HasPrefix(strings.ToLower(host), "https://")
 	var hostKey, connProto string
 	if webDAV {
+		// App-password WebDAV : jamais d'espace signifiante aux extrémités. Un collage avec une
+		// espace ou un retour-ligne final partait verbatim et faisait échouer l'auth (401 « refusé »,
+		// alors que l'identifiant/mot de passe étaient bons). On aligne sur le backup cloud (cloud.go).
+		secret = strings.TrimSpace(secret)
 		auth = config.SFTPAuthPassword
 		connProto = "webdav"
 		ctx, cancel := wdCtx()
@@ -366,6 +370,8 @@ func (s *Service) EditSFTP(name, host string, port int, user, auth, rootDir, new
 	webDAV := strings.HasPrefix(strings.ToLower(host), "http://") || strings.HasPrefix(strings.ToLower(host), "https://")
 	var hostKey, connProto string
 	if webDAV {
+		// Même garde qu'à la création : app-password WebDAV trimmé (anti-401 sur collage avec espace/retour).
+		secret = strings.TrimSpace(secret)
 		auth, passphrase, connProto = config.SFTPAuthPassword, "", "webdav"
 		ctx, cancel := wdCtx()
 		terr := webdav.New(host, user, secret, "situlab").TestConnection(ctx)
