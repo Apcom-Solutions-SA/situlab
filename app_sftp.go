@@ -93,6 +93,19 @@ func (a *App) SFTPDeposit(conn, remoteDir, srcKind, srcPath, srcRef, onExist, pi
 	return rep, err
 }
 
+// SFTPDelete supprime un fichier ou dossier distant (PIN requis). Geste de fenêtre EXPLICITE et
+// destructif, distinct du dépôt additif. Non exposé à la CLI/MCP (un agent ne supprime pas en ligne).
+func (a *App) SFTPDelete(conn, relPath, pin string) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	err := a.svc.SFTPDelete(conn, relPath, pin)
+	if err == nil {
+		a.afterWrite()
+	}
+	return err
+}
+
 // SetSFTPGitLink lie (ou délie, gitURL vide) un dépôt git à une connexion SFTP — « mise à jour en 1 clic
 // depuis git ». Un dépôt privé hébergé sur une instance connue est publiable via son jeton. FENÊTRE.
 func (a *App) SetSFTPGitLink(name, gitURL, gitRef string) error {

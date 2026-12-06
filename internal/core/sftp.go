@@ -925,3 +925,45 @@ func (s *Service) SFTPUpdateFromGit(name, remoteDir, onExist, pin string) (*SFTP
 	}
 	return s.SFTPDeposit(name, remoteDir, src, onExist, pin)
 }
+
+// SFTPDelete supprime un fichier ou un dossier distant d'un dépôt WebDAV (écriture DESTRUCTIVE en ligne
+// → PIN de l'humain, TOUJOURS). Geste EXPLICITE et volontaire, à l'opposé du dépôt — qui, lui, reste
+// strictement additif (il n'efface jamais un distant absent de la source). FENÊTRE uniquement : la
+// suppression n'est exposée ni à la CLI ni au MCP (un agent ne supprime pas des fichiers déjà publiés).
+// La racine du dépôt ne peut jamais être supprimée. relPath est relatif à la racine de la connexion ;
+// ResolveRemote l'emprisonne sous cette racine (aucune remontée « ../ »).
+func (s *Service) SFTPDelete(name, relPath, pin string) error {
+	if s.ReadOnly() {
+		return ErrReadOnly
+	}
+	rel := config.SFTPCleanPath(relPath)
+	if rel == "" || rel == "/" {
+		return errors.New("refus : la racine du dépôt ne peut pas être supprimée")
+	}
+	if err := s.gatePIN(pin); err != nil {
+		return err
+	}
+	sc, err := s.sftpConnByName(name)
+	if err != nil {
+		return err
+	}
+	if !sc.IsWebDAV() {
+		return errors.New("suppression indisponible sur une connexion SFTP héritée (WebDAV uniquement)")
+	}
+	dek, err := s.sessionDEK()
+	if err != nil {
+		return err
+	}
+	defer zero(dek)
+	kr, err := keyring.Load()
+	if err != nil {
+		return err
+	}
+	pass, err := kr.GetToken(dek, sftpKeyID(sc.Name))
+	if err != nil {
+		return err
+	}
+	ctx, cancel := wdCtx()
+	defer cancel()
+	return webdav.New(sc.Host, sc.User, pass, "situlab").Delete(ctx, sc.ResolveRemote(relPath))
+}

@@ -2,239 +2,35 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
-## [1.22.11] — 2026-12-05
+## [1.22.12] — 2026-12-06
 
-Republication **propre** de 1.22.10 (boucle git ↔ WebDAV + carte agent). La promotion vitrine de
-1.22.10 restait bloquée sur l'étape **Format (gofmt)** de la CI : trois fichiers n'étaient pas
-formatés (alignement des commentaires de champs dans `internal/core/sftp.go`, `sftp_mapping.go`,
-`projectboard.go`). 1.22.11 intègre ce correctif de formatage ; aucune modification fonctionnelle par
-rapport à 1.22.10. Tout le dépôt passe `gofmt` et `go vet`, suite de tests verte.
-
-## [1.22.10] — 2026-12-05
-
-Version de **production**. La boucle d'interaction **git ↔ WebDAV** se referme dans les deux sens,
-dans l'interface comme pour les agents IA, avec parité CLI ↔ fenêtre.
+Cycle **1.22** : SituLab publie et gère des **dépôts de fichiers en ligne** (WebDAV sur HTTPS/443, VPN-friendly, aucun port à ouvrir), reliés ou non à un dépôt git, sur les trois accès — fenêtre, CLI `situlab sftp`, agent IA (MCP `sftp_*`). On y dépose des arborescences (une maquette HTML autonome, un dossier d'assets, ou l'arbre d'un dépôt git, dépôts privés compris) et on les tient à jour. La vue dédiée est **orientée métier** : une carte par dossier-projet lab.apcom, et la boucle **git ↔ dépôt en ligne** se parcourt dans les deux sens.
 
 ### Ajouté
 
-- **Badge « en ligne » sur la page Dépôts git.** Un projet dont l'atelier est publié vers un dépôt
-  WebDAV (ex. lab.apcom) l'affiche sur sa carte : vert « en ligne » s'il a déjà été publié, « relié »
-  sinon. Le badge est cliquable et **ouvre le dépôt WebDAV au bon dossier** (surligné + centré).
-- **Ouverture croisée depuis la cartographie WebDAV.** Chaque carte de la *Cartographie des dépôts*
-  porte un bouton **« Ouvrir le dépôt »** qui ouvre le **dépôt git correspondant dans SituLab** (fiche
-  projet). La boucle se parcourt donc dans les deux sens.
-- **Carte agent enrichie (`situlab map`, MCP `situlab_map`).** Nouveau champ `webdav` par projet : où
-  son atelier est publié en ligne (connexion, dossier, dernière publication). Au « dire bonjour »,
-  l'agent cerne désormais kernel, spokes, CORPUS **et** WebDAV, et tous les mappings de projet.
-- **CLI : `situlab sftp links`** — index inverse « dépôt git → dépôt WebDAV où il est publié »,
-  agrégé sur toutes les connexions (texte + `--output json`). Nouvel endpoint cœur `SFTPGitLinks`
-  (op démon `sftp.links`), exposé fenêtre, CLI et MCP.
-
-### Corrigé
-
-- **CLI `sftp list` : plus de `:22` fictif sur une connexion WebDAV.** La liste affichait un port SSH
-  et une racine qui n'ont aucun sens en HTTPS/443. Elle montre maintenant `identifiant@URL [WebDAV]`,
-  alignée sur la fenêtre (déjà corrigée en 1.22.6).
-
-### Carte agent
-
-- `docs/AGENTS.md` : WebDAV ajouté aux univers (publication en ligne, PIN requis, mapping), nouvelles
-  entrées de la table « où est quoi » (`map` champ `webdav`, `sftp links`, `sftp mapping`), version
-  portée à 1.22.10.
-
-## [1.22.9] — 2026-12-05
-
-Deux apports sur la **publication depuis git** : un correctif de blocage et une visibilité complète.
-
-### Corrigé
-
-- **Plus de « publication depuis git » qui tourne dans le vide puis échoue « exit status 1 ».**
-  `git archive` complète son flux tar par du padding de bloc APRÈS le marqueur de fin ; `tar.Reader`
-  s'arrêtait à ce marqueur sans vider le reste. Dès que l'arbre dépassait le tampon d'un pipe de l'OS
-  (cas des dépôts volumineux, ex. la maquette lab.mybmapp avec son gros `instance-bm.html`), git
-  restait bloqué sur l'écriture résiduelle jusqu'au délai interne (≈60 s), se prenait un EPIPE, puis
-  sortait en erreur alors que l'archive extraite était pourtant COMPLÈTE. `internal/gitx/export.go`
-  draine désormais le flux jusqu'à EOF avant d'attendre la fin de git. Test de non-régression ajouté
-  (`TestExportRefLargeFile` : un fichier de 2 Mio s'exporte en < 1 s au lieu de bloquer puis échouer).
-- **Échec d'export enfin PARLANT.** En cas d'erreur, `git archive` ne renvoyait qu'un opaque
-  « exit status 1 ». La stderr de git est maintenant capturée et sa dernière ligne remonte la vraie
-  raison (ex. « fatal: not a valid object name »).
-
-### Ajouté
-
-- **Suivi visuel d'une publication (comme l'arrêt et les sauvegardes).** Un panneau montre CHAQUE
-  étape d'un dépôt WebDAV/SFTP — préparation de la source (clonage puis extraction de l'arbre git),
-  connexion, puis fichier par fichier (créés / écrasés / ignorés) — et le bilan final : succès, ou
-  **échec AVEC SA RAISON**. Nouveau flux d'événements cœur→UI « sftp:progress »
-  (`SFTPProgress`, `SetSFTPProgress`), câblé dans la fenêtre. Fini le « ça tourne sans rien dire ».
-
-## [1.22.8] — 2026-12-05
-
-Correction d'un bug de **connexion d'un dépôt WebDAV de publication** : coller un mot de passe
-(app-password lab.apcom) avec une espace ou un retour-ligne final — fréquent à la copie — provoquait
-un échec « identifiant ou mot de passe refusé par le cloud », alors que les identifiants étaient bons.
-
-### Corrigé
-
-- **Mot de passe WebDAV trimmé à la connexion et à l'édition d'un dépôt de publication.**
-  `internal/core/sftp.go` applique `strings.TrimSpace` au secret dans les branches WebDAV (création
-  et mise à jour), comme le faisait déjà le backup cloud (`internal/core/cloud.go`). Un app-password
-  WebDAV n'a jamais d'espace signifiante aux extrémités ; l'espace/retour parasite d'un collage ne
-  déclenche plus un 401. Les mots de passe **SFTP** restent intacts (non trimmés, par prudence).
-
-## [1.22.7] — 2026-12-05
-
-Correction d'un bug Windows : lors d'une **publication depuis git**, une fenêtre console grise
-(`git.exe`) apparaissait brièvement. L'export de l'arbre d'un ref (`git archive`, via `ExportRef`)
-était le seul appel git à ne pas masquer sa console, contrairement à tous les autres.
-
-### Corrigé
-
-- **Plus de fenêtre console à la publication depuis git.** `internal/gitx/export.go` applique
-  désormais la même garde `hideProcess` (`CREATE_NO_WINDOW`) que le reste de `gitx` : le sous-processus
-  `git archive` n'alloue plus de console sur Windows. Aucun changement de comportement ailleurs.
-
-## [1.22.6] — 2026-12-05
-
-Cohérence de vocabulaire : puisque le transport de dépôt est désormais **WebDAV** (HTTPS/443), toute
-l'interface — et les descriptions lues par l'**agent IA** — parlent de **« WebDAV »** et non plus de
-« SFTP ». Patch cosmétique : les identifiants techniques (outils MCP `sftp_*`, commande CLI, code Go)
-restent inchangés, donc **aucune configuration d'agent déjà branchée n'est cassée**.
+- **Dépôt de fichiers en ligne (WebDAV, HTTPS/443).** On connecte un dépôt (URL WebDAV, identifiant, mot de passe chiffré par le PIN), on **parcourt** son arborescence, on y **dépose** des fichiers. Deux sources : un dossier local, ou **l'arbre d'un dépôt git** (branche, tag ou commit d'un clone local ou d'une URL ; seuls les fichiers suivis, jamais `.git`). Publier même derrière un VPN restrictif, sans ouvrir de port. Surface complète fenêtre + CLI + MCP.
+- **Lien dossier ↔ dépôt git, par dossier, source de vérité lab.apcom.** SituLab lit le mapping « dossiers ↔ dépôts git » exposé par le serveur de dépôt (lab.apcom ≥ 0.3) et l'affiche **par dossier** : un accès « tout l'espace » voit, pour chacun de ses dossiers, le dépôt git lié et sa réf. Les dépôts privés d'une instance git connue restent publiables grâce à leur jeton (clone local transitoire, jamais remis au serveur de destination).
+- **Boucle git ↔ dépôt en ligne, dans les deux sens.** Sur la page Dépôts git, un **badge « en ligne »** (cliquable) mène au bon dossier du dépôt en ligne ; depuis la vue dépôt, « Ouvrir le dépôt » ramène à la fiche projet git. La **carte agent** (`situlab map`, MCP) gagne un champ `webdav` par projet, et la CLI `situlab sftp links` donne l'index inverse « dépôt git → où il est publié ».
+- **Vue « Dépôt WebDAV » orientée métier.** Fin de l'arbre de fichiers brut : **une carte par dossier-projet lab.apcom** (relié à git ou libre), groupée par accès, avec désignation, dépôt git lié, dernière publication et visibilité. Hiérarchie d'actions claire — la **carte et le titre** ouvrent le détail (Consulter), **Déposer** et **Sync git** sont des boutons, **Ouvrir le dépôt** et **Liaison git** des liens. La **page détail** d'un dossier montre son contenu dans l'explorateur unique du produit, avec dépôt, sync git et **suppression par élément**.
+- **Suivi visuel d'une publication.** Un panneau montre chaque étape (préparation de la source, connexion, puis fichier par fichier : créés, écrasés, ignorés) et le bilan final : succès, ou **échec avec sa raison**. Fini le « ça tourne sans rien dire ».
+- **Date de dernière publication par dossier** (« publié il y a 3 h », « jamais publié »), locale au poste et purement informative.
+- **Gestion de l'existant + prévisualisation.** Avant toute écriture, un plan (`sftp plan` / `--dry-run`) annonce les fichiers créés, écrasés et ignorés avec leurs dates. Stratégie au choix : déposer si la source est plus récente (défaut), écraser systématiquement, ou ne jamais écraser. Un dépôt ne supprime jamais les fichiers distants absents de la source.
 
 ### Modifié
 
-- **« Dépôt WebDAV » partout dans la fenêtre.** Libellé de menu, titre et sous-titre du panneau,
-  section et bouton des Réglages, pastille de santé (« WebDAV ✓ / ⏳ »), états vides et info-bulles :
-  « SFTP » et « jamais de FTP en clair » laissent place au vocabulaire WebDAV (HTTPS/443, VPN-friendly).
-- **Descriptions d'outils MCP.** Les outils que lit l'agent (`sftp_connections`, `sftp_mapping`,
-  `sftp_ls`, `sftp_plan`, `sftp_deposit`) décrivent désormais des **dépôts WebDAV** (leurs **noms**
-  restent préfixés `sftp_` pour la compatibilité). Le mapping et le circuit publier-depuis-git sont
-  inchangés sur le fond.
+- **WebDAV, transport unique de dépôt.** Les connexions deviennent WebDAV-only (URL + identifiant + mot de passe) ; toute l'interface et les descriptions lues par l'agent parlent de « WebDAV » (HTTPS/443). Les identifiants techniques (outils MCP `sftp_*`, commande CLI, code) restent inchangés : aucune configuration d'agent déjà branchée n'est cassée. Les connexions SFTP héritées restent lisibles et se migrent en collant une URL WebDAV.
 
 ### Corrigé
 
-- **Affichage `:22` sur le bandeau du Dépôt.** Une connexion WebDAV s'affichait avec un port SFTP
-  fictif (`identifiant@https://…/dav/:22`). Le bandeau principal adopte la présentation WebDAV déjà en
-  place dans les Réglages (URL + identifiant, sans port).
-
-## [1.22.5] — 2026-12-05
-
-SituLab assume le **WebDAV comme unique transport de dépôt** (HTTPS/443, VPN-friendly, aucun port à
-ouvrir) : la gestion des connexions devient WebDAV-only, et la cartographie des dépôts gagne une
-présentation **futuriste** qui distingue les dossiers reliés à un dépôt git de ceux encore libres, et
-affiche la **date de dernière publication git** de chaque dossier.
-
-### Modifié
-
-- **Connexions WebDAV-only.** Le formulaire « Connecter un dépôt » ne demande plus qu'une **URL
-  WebDAV**, un **identifiant** et un **mot de passe** (le secret reste chiffré par le PIN). Les champs
-  propres au SFTP (hôte/port, dossier racine, méthode d'authentification, clé privée SSH) disparaissent
-  de l'interface. Les connexions SFTP héritées restent lisibles et se migrent en collant une URL WebDAV.
-- **Cartographie des dépôts (présentation futuriste).** Le panneau « Dépôts git liés » devient une
-  **grille de cartes** : en haut, les dossiers **reliés** à un dépôt git (projet + source git + instance
-  connue + bouton « Publier depuis git ») ; en dessous, les dossiers **libres** (sans dépôt lié, à
-  relier sur lab.apcom), listés sobrement.
-
-### Ajouté
-
-- **Date de dernière publication git, par dossier.** Après chaque publication git réussie vers un
-  dossier, SituLab mémorise la date (localement, sur ce poste) et l'affiche sur la carte du dossier
-  (« publié il y a 3 h », « jamais publié »). Purement informatif, jamais un secret.
-
-## [1.22.4] — 2026-12-05
-
-Le lien « dossier de dépôt ↔ dépôt git » passe à la bonne altitude. La **source de vérité** devient le
-**serveur de dépôt** (lab.apcom ≥ 0.3), **par projet** : SituLab lit ce mapping via l'accès de dépôt et
-l'affiche **par dossier**. Un accès « tout l'espace » voit ainsi, pour chacun de ses dossiers, le dépôt
-git lié — ce qu'un lien unique au niveau de la connexion (1.22.2) ne pouvait pas décrire.
-
-### Ajouté
-
-- **Mapping « dossiers ↔ dépôts git ».** Pour une connexion de dépôt, SituLab liste les dossiers que
-  l'accès autorise et, pour chacun, le dépôt git lié (URL + réf). Lu depuis `GET /api/espace/mapping`
-  du serveur (auth HTTP Basic = les identifiants de l'accès ; la **portée** de l'accès — tout l'espace
-  ou un projet — borne exactement ce qui est renvoyé). Surface complète : **fenêtre** (panneau « Dépôts
-  git liés » dans la vue Dépôt SFTP), **CLI** `situlab sftp mapping`, **MCP** `sftp_mapping`.
-- **Croisement avec les instances git.** Chaque dépôt git du mapping est croisé avec les instances git
-  connues de SituLab : s'il appartient à l'une d'elles, il reste clonable **même privé** via son jeton
-  (champ `known_instance`). Le mapping « cerne l'environnement de travail » pour l'humain **et** l'agent.
-- **Mise à jour git PAR DOSSIER.** Chaque dossier lié affiche son dépôt git et un bouton « Mettre à jour
-  (git) » (prévisualisation puis dépôt sous PIN) qui publie la branche vers **ce** dossier — réutilise le
-  moteur de dépôt existant (source = git).
-
-### Changé
-
-- **Le lien git n'est plus porté par la connexion.** Les champs « dépôt git lié » du formulaire de
-  connexion (1.22.2) sont retirés : le lien se pose désormais sur le **projet**, dans l'interface
-  lab.apcom, et SituLab l'expose par dossier. Un serveur de dépôt générique sans endpoint de mapping
-  reste pleinement utilisable (dépôt de fichiers ou `sftp deposit --from-git <url>`).
-
-## [1.22.3] — 2026-12-04
-
-Correctif d'intégration continue : **aucun changement fonctionnel de l'application** (code, interface et
-CLI identiques à la 1.22.2). Durcit la chaîne de publication macOS pour qu'un aléa des runners ne bloque
-plus une release saine.
-
-### Corrigé
-
-- **Empaquetage macOS (.dmg) résilient.** `hdiutil create` tombait par intermittence sur « Resource busy »
-  sur les runners macOS de la forge (le `.app` fraîchement écrit est encore indexé par Spotlight/mds, ou le
-  volume n'est pas détaché), faisant échouer le job `build-installers / macos` d'une release par ailleurs
-  verte. L'étape force désormais un `sync` puis réessaie l'image disque jusqu'à cinq fois avec une pause :
-  un flake d'infrastructure ne fait plus rougir la publication.
-
-## [1.22.2] — 2026-12-04
-
-Version mineure : **publication de fichiers par SFTP**, avec **dépôt WebDAV sur HTTPS** (publier même
-derrière un VPN restrictif) et **lien vers un dépôt git** (mise à jour de la publication en un clic,
-dépôts privés compris). SituLab se branche à des serveurs SFTP/WebDAV pour y déposer des arborescences
-de fichiers (une maquette HTML autonome, un dossier avec assets, ou l'arbre d'un dépôt git) et les rendre
-disponibles en ligne, sans exiger qu'un dépôt git existe. (Les 1.22.0 et 1.22.1 n'ont pas été diffusées :
-soldées par les portes de qualité de la CI avant publication.)
-
-### Ajouté
-
-- **Dépôts SFTP.** Nouvelle entrée de menu « Dépôt SFTP » (entre « Dépôts git » et « Réglages ») et même
-  surface sur les trois accès (fenêtre, CLI `situlab sftp`, MCP `sftp_*`). On connecte un serveur, on
-  **parcourt** son arborescence (taille et date de chaque fichier côté serveur), et on **dépose** des
-  fichiers. SFTP seul : jamais de FTP en clair (souveraineté). La clé d'hôte est vérifiée (empreinte
-  mémorisée à la première connexion, refus si elle change ensuite). Le secret (mot de passe ou clé privée
-  SSH) est chiffré au trousseau par le PIN, comme un jeton git.
-- **Deux sources de dépôt.** Des **fichiers physiques** (un dossier local), ou **depuis un dépôt git** :
-  l'arbre d'un ref (branche, tag, commit) d'un dépôt local déjà cloné, ou d'une URL publique. Seuls les
-  fichiers suivis sont déposés (jamais `.git`, jamais un fichier ignoré).
-- **Gestion de l'existant + prévisualisation.** À chaque dépôt, choix de la stratégie si le fichier
-  distant existe déjà : déposer si la source est plus récente (défaut), écraser systématiquement, ou ne
-  jamais écraser. Une prévisualisation (plan, `sftp plan` / `--dry-run`) annonce les fichiers créés,
-  écrasés et ignorés **avec les dates** avant toute écriture. Un dépôt ne supprime jamais les fichiers
-  distants absents de la source.
-- **Dépôt lié à un dépôt git + mise à jour en 1 clic.** Une connexion peut pointer un dépôt git (URL +
-  réf, « main » par défaut) : bouton **« Mettre à jour (git) »** (vue Dépôt SFTP et Réglages ▸ Connexions
-  SFTP) et `situlab sftp deposit --from-link`, qui publient l'arbre de la branche après prévisualisation
-  et PIN. Un dépôt **privé** hébergé sur une instance connue de SituLab est publiable grâce à **son**
-  jeton — le jeton ne sert qu'au clone local transitoire, jamais exposé au serveur de destination
-  (`--from-git <url>` accepte désormais aussi une URL privée d'une instance connue).
-- **WebDAV sur HTTPS.** Un type de connexion « WebDAV » (en plus de SFTP) pour publier à travers les
-  VPN/pare-feu restrictifs (ex. ProtonVPN) via le port 443, sans ouvrir de port SFTP.
-- **Module « Dépôt SFTP ».** Le menu SFTP s'active/se désactive dans Réglages ▸ Modules (activé par
-  défaut), au même titre que CORPUS, SPOKES ou BACKUP.
+- **Publication depuis git des gros arbres.** Une publication pouvait tourner dans le vide puis échouer (« exit status 1 ») sur les dépôts volumineux : le flux tar de `git archive` n'était pas drainé jusqu'au bout (EPIPE après ≈ 60 s) alors que l'archive extraite était complète. Le flux est désormais vidé jusqu'à EOF ; en cas d'échec, la vraie raison de git remonte au lieu d'un code opaque.
+- **Mot de passe WebDAV collé avec une espace ou un retour final** (fréquent à la copie) ne déclenche plus un refus 401 : le secret est trimmé à la connexion et à l'édition.
+- **Finitions Windows et affichage.** Plus de fenêtre console grise à la publication depuis git ; plus de port `:22` fictif affiché sur une connexion WebDAV.
 
 ### Sécurité
 
-- **Le dépôt est une écriture → PIN de l'humain, toujours.** Publier des fichiers en ligne est un geste
-  sensible : l'agent (CLI/MCP) prépare un dépôt, l'humain le débloque par son PIN dans la fenêtre. Le PIN
-  ne transite jamais par le socket. L'empreinte de la clé d'hôte et l'hôte de destination entrent dans la
-  signature d'intégrité de la politique (anti-redirection du secret, anti-MITM silencieux).
-
-### Chantier interne
-
-- **Toolchain Go 1.27.4** reportée dans le cycle 1.22 (solde `GO-2026-6859`, porte govulncheck) :
-  `go.mod`, `ci.yml` et `release.yml` alignés.
-- **Dépendances.** `golang.org/x/crypto` relevé en v0.56.0 (solde `GO-2026-6354` et `GO-2026-6355` :
-  DoS sur `golang.org/x/crypto/ssh`, appelé par le client SFTP) ; govulncheck repasse à « 0 vulnérabilité
-  appelée ».
-- Correction d'une fuite de dossier temporaire au clone d'une source git (variable locale masquée qui
-  empêchait le nettoyage).
+- **Déposer ou supprimer en ligne, c'est écrire → PIN de l'humain, toujours.** L'agent (CLI/MCP) prépare, l'humain débloque par son PIN dans la fenêtre ; le PIN ne transite jamais par le socket. L'hôte de destination et l'empreinte de sa clé entrent dans la signature d'intégrité de la politique (anti-redirection du secret, anti-MITM silencieux).
+- **Suppression distante explicite.** Retrait d'un fichier ou d'un dossier en ligne : geste volontaire **sous PIN**, **WebDAV uniquement**, **racine protégée**, exposé **en fenêtre seulement** (ni CLI ni MCP : un agent ne supprime pas ce qui est déjà publié). À l'opposé du dépôt, qui reste strictement additif. Aucun jeton remis au client, clé de session zéroïsée après usage.
+- **Socle de dépendances.** Toolchain Go 1.27.4 et `golang.org/x/crypto` relevés dans le cycle (soldes `GO-2026-6859`, `GO-2026-6354`, `GO-2026-6355`) : govulncheck repasse à « 0 vulnérabilité appelée ».
 
 ## [1.21.3] — 2026-11-12
 

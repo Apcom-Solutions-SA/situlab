@@ -56,6 +56,30 @@ func TestSFTPCRUD(t *testing.T) {
 	}
 }
 
+// TestSFTPCleanPathRootCollapse : socle du refus de suppression distante (core.SFTPDelete). Tout chemin
+// vide, « . », « .. » ou fait de slashs doit se replier sur « / » — la valeur que SFTPDelete rejette,
+// pour qu'aucune entrée tordue ne vise la racine du dépôt. Les chemins réels gardent leur forme POSIX.
+func TestSFTPCleanPathRootCollapse(t *testing.T) {
+	for _, in := range []string{"", "   ", "/", "//", "///", ".", "..", "/..", "../..", "\\", "/./", "/a/../"} {
+		if got := SFTPCleanPath(in); got != "/" {
+			t.Errorf("SFTPCleanPath(%q) = %q ; racine « / » attendue (garde-fou SFTPDelete)", in, got)
+		}
+	}
+	cases := map[string]string{
+		"site":              "/site",
+		"/site/":            "/site",
+		"site/index.html":   "/site/index.html",
+		"a\\b\\c":           "/a/b/c",
+		"/a/b/../c":         "/a/c",
+		"  /resor/assets  ": "/resor/assets",
+	}
+	for in, want := range cases {
+		if got := SFTPCleanPath(in); got != want {
+			t.Errorf("SFTPCleanPath(%q) = %q ; attendu %q", in, got, want)
+		}
+	}
+}
+
 func TestSecurityDigestIncludesSFTP(t *testing.T) {
 	base := &Config{SFTPConns: []SFTPConn{{Name: "lab", Host: "h", User: "u", HostKey: "SHA256:aaa"}}}
 	changed := &Config{SFTPConns: []SFTPConn{{Name: "lab", Host: "h", User: "u", HostKey: "SHA256:bbb"}}}

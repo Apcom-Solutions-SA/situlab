@@ -5,11 +5,12 @@
 // l'arbre d'un dépôt git) sur un serveur WebDAV (HTTPS/443), pour les rendre disponibles en ligne —
 // sans exiger de dépôt git. Deux surfaces dans la fenêtre :
 //   • RÉGLAGES ▸ « Connexions WebDAV » : gérer les connexions (liste + modales), comme git et cloud.
-//   • Vue « Dépôt WebDAV » : une connexion par onglet, l'arborescence distante parcourue dans
-//     l'explorateur unique (mountExplorer, comme les fichiers git/CORPUS), et le dépôt sous PIN.
-// Parcourir = lecture ; déposer = écriture → PIN (publication en ligne).
+//   • Vue « Dépôt WebDAV » (v1.22.12) : orientée MÉTIER — une CARTE par dossier-projet lab.apcom (relié
+//     à git ou libre), avec son état, son dépôt git lié, sa dernière publication et son détenteur ; et
+//     une PAGE DÉTAIL par dossier (contenu, import, sync git, suppression explicite).
+// Parcourir = lecture ; déposer/supprimer = écriture → PIN (publication / retrait en ligne).
 
-const sftpUI = { conn: "" };
+const sftpUI = { conn: "", view: "grid", dir: null };
 
 // sftpFmtDate : « 2026-12-02 08:26 » depuis un time.Time JSON (RFC3339), ou vide si zéro/absent.
 function sftpFmtDate(t) {
@@ -27,12 +28,30 @@ function sftpFmtSize(n) {
   return (n / (1024 * 1024)).toFixed(1) + " Mo";
 }
 
-/* ======================= Vue « Dépôt WebDAV » : parcourir + déposer ======================= */
+// sftpFmtSync : rend une date de dernière publication en relatif court (« à l'instant », « il y a 3 h »,
+// « il y a 2 j »), avec repli sur la date absolue au-delà d'une semaine.
+function sftpFmtSync(iso) {
+  const t = Date.parse(iso); if (isNaN(t)) return "";
+  const s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 90) return "à l'instant";
+  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
+  if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
+  if (s < 7 * 86400) return `il y a ${Math.round(s / 86400)} j`;
+  return sftpFmtDate(iso);
+}
+
+// sftpBaseURL : base HTTPS du serveur (pour « ouvrir lab.apcom »), dérivée de l'URL WebDAV (…/dav/ → racine).
+function sftpBaseURL(c) {
+  const m = /^(https?:\/\/[^/]+)/i.exec((c && c.host) || "");
+  return m ? m[1] : "";
+}
+
+/* ===================== Vue « Dépôt WebDAV » : dossiers lab.apcom par carte ===================== */
 
 async function renderSFTP() {
   const view = el("view");
   view.innerHTML = pageHero("sftp", ico("upload", 26), "Dépôt WebDAV",
-      "Publiez des fichiers sur un serveur (une maquette HTML autonome, un dossier avec assets, ou l'arbre d'un dépôt git) et rendez-les disponibles en ligne. WebDAV sur HTTPS/443 : chiffré, VPN-friendly, aucun port à ouvrir. Les dates affichées sont celles du serveur ; le dépôt se valide par votre PIN.",
+      "Vos dossiers de maquettes lab.apcom, un par carte : désignation, dépôt git lié, dernière publication et détenteur. Publiez, synchronisez depuis git et gérez le contenu. Ce qui sort en ligne passe par votre PIN.",
       `<button class="btn btn-ghost btn-sm" id="sftp-manage">${ico("gear", 14)} Gérer les connexions</button>`) +
     `<div id="sftp-body"><div class="skeleton"></div></div>`;
   el("sftp-manage").onclick = () => { state.settabTarget = "sftp"; navTo("settings"); };
@@ -54,65 +73,232 @@ async function sftpRenderBody() {
     el("sftp-go-set").onclick = () => { state.settabTarget = "sftp"; navTo("settings"); };
     return;
   }
+  // Focus croisé (badge « en ligne » d'un dépôt git) : on atterrit toujours sur la grille, pas sur une
+  // vue détail restée d'une visite précédente — la carte ciblée doit être visible.
+  if (sftpUI.focusDir != null) sftpUI.view = "grid";
   // Onglet actif : la connexion mémorisée si elle existe encore, sinon le défaut (ou la première).
-  if (!conns.some((c) => c.name === sftpUI.conn)) sftpUI.conn = (conns.find((c) => c.default) || conns[0]).name;
+  if (!conns.some((c) => c.name === sftpUI.conn)) { sftpUI.conn = (conns.find((c) => c.default) || conns[0]).name; sftpUI.view = "grid"; sftpUI.dir = null; }
   const c = conns.find((x) => x.name === sftpUI.conn);
-  const tabs = conns.map((x) =>
-    `<button data-conn="${esc(x.name)}" class="${x.name === sftpUI.conn ? "on" : ""}">${esc(x.name)}${x.default ? " ★" : ""}</button>`).join("");
-  body.innerHTML = `
-    <div class="seg sftp-tabs" role="group" aria-label="Connexions WebDAV">${tabs}</div>
-    <div class="card">
-      <div class="sftp-browse-head">
-        <div class="conn-left" style="gap:10px">${connLogo("sftp")}
-          <div class="conn-main"><div class="conn-id"><b>${esc(c.name)}</b></div>
-            <div class="conn-meta">${sftpIsWeb(c) ? `${esc(c.host)} · ${esc(c.user)}` : `${esc(c.user)}@${esc(c.host)}:${c.port || 22} · racine <code>${esc(c.root_dir || "/")}</code>`}</div></div></div>
-        <div style="display:flex;gap:8px;align-items:center">
-          <button class="btn btn-primary btn-sm" id="sftp-dep">${ico("upload", 14)} Déposer ici</button>
-        </div>
-      </div>
-      <div id="sftp-map"></div>
-      <div id="sftp-xp" class="sftp-xp"></div>
-    </div>`;
-  body.querySelectorAll("[data-conn]").forEach((b) => b.onclick = () => { sftpUI.conn = b.dataset.conn; sftpRenderBody(); });
-  sftpMountBrowser(c);
+  const tabs = conns.length > 1
+    ? `<div class="seg sftp-tabs" role="group" aria-label="Connexions WebDAV">${conns.map((x) =>
+        `<button data-conn="${esc(x.name)}" class="${x.name === sftpUI.conn ? "on" : ""}">${esc(x.name)}${x.default ? " ★" : ""}</button>`).join("")}</div>`
+    : "";
+  body.innerHTML = tabs + `<div id="sftp-main"><div class="skeleton"></div></div>`;
+  body.querySelectorAll("[data-conn]").forEach((b) => b.onclick = () => { sftpUI.conn = b.dataset.conn; sftpUI.view = "grid"; sftpUI.dir = null; sftpRenderBody(); });
+  if (sftpUI.view === "detail" && sftpUI.dir != null) sftpRenderDetail(c, sftpUI.dir);
+  else sftpRenderGrid(c);
 }
 
-// sftpMountBrowser : branche l'explorateur unique sur l'arborescence distante d'une connexion. Les
-// chemins de l'explorateur sont RELATIFS à la racine de la connexion (le cœur ré-emprisonne dessous) :
-// on convertit donc chaque chemin ABSOLU renvoyé par le serveur en chemin relatif avant l'explorateur.
-function sftpMountBrowser(c) {
-  const host = el("sftp-xp"); if (!host) return;
-  const root = c.root_dir || "/";
+// sftpRenderGrid : la grille de CARTES — une par dossier-projet lab.apcom (relié à git OU libre). La liste
+// des dossiers vient du mapping serveur (source de vérité, lab.apcom) ; les dates des dossiers libres de
+// l'écoute de la racine. Repli (serveur sans mapping) : les dossiers de la racine, en cartes sobres.
+async function sftpRenderGrid(c) {
+  const host = el("sftp-main"); if (!host) return;
+  let m = null, rootList = [];
+  try {
+    [m, rootList] = await Promise.all([
+      App().SFTPGitMapping(c.name).catch(() => null),
+      App().SFTPList(c.name, "").catch(() => []),
+    ]);
+  } catch (e) {
+    if (isLocked(e)) return handleLock();
+  }
+  const rootDirs = (rootList || []).filter((e) => e.is_dir);
+  const modOf = (dir) => {
+    const base = (dir || "").split("/").filter(Boolean)[0] || dir;
+    const hit = rootDirs.find((e) => e.name === base);
+    return hit ? hit.mod_time : "";
+  };
+  let folders;
+  if (m && m.supported && m.projects && m.projects.length) {
+    folders = m.projects.map((p) => ({ ...p, _mod: modOf(p.dir) }));
+  } else {
+    folders = rootDirs.map((e) => ({ slug: e.name, dir: e.name, name: e.name, git_url: "", _mod: e.mod_time }));
+  }
+  const account = (m && m.account) || c.user || "";
+  const base = sftpBaseURL(c);
+  const header = `<div class="sftp-conn-head">
+    <div class="conn-left" style="gap:10px">${connLogo("sftp")}
+      <div class="conn-main"><div class="conn-id"><b>${esc(c.name)}</b></div>
+        <div class="conn-meta">${esc(c.host)} · détenteur <b>${esc(account)}</b>${m && m.supported ? ` · ${esc(m.scope === "project" ? "ce projet" : "tout l'espace")}` : ""}</div></div></div>
+    ${base ? `<button class="btn btn-ghost btn-sm" data-openurl="${esc(base)}">${ico("globe", 14)} Ouvrir lab.apcom ↗</button>` : ""}
+  </div>`;
+
+  if (!folders.length) {
+    host.innerHTML = header + blankslate(ico("folder", 28), "Aucun dossier",
+      (m && m.note) ? esc(m.note) : "Cet accès ne voit aucun dossier. Déposez une maquette, ou créez un projet côté lab.apcom.");
+    return;
+  }
+  const linked = folders.filter((f) => f.git_url);
+  const count = `<div class="sfgrid-count">${ico("folder", 13)} ${folders.length} dossier${folders.length > 1 ? "s" : ""}${linked.length ? ` · ${linked.length} relié${linked.length > 1 ? "s" : ""} à git` : ""}</div>`;
+  host.innerHTML = header + count + `<div class="sfgrid">${folders.map(sftpFolderCard).join("")}</div>`;
+  host.querySelector(".sfgrid").addEventListener("click", (ev) => {
+    const cardEl = ev.target.closest("[data-folder]"); if (!cardEl) return;
+    const f = folders.find((x) => (x.dir || "") === cardEl.dataset.folder); if (!f) return;
+    const btn = ev.target.closest("[data-act]");
+    sftpCardAction(c, f, btn ? btn.dataset.act : "consult");
+  });
+  // Focus croisé (venu d'un badge « en ligne » de la page Dépôts git) : surligne + défile vers la carte.
+  if (sftpUI.focusDir != null) {
+    const want = sftpUI.focusDir; sftpUI.focusDir = null;
+    const t = host.querySelector(`[data-folder="${(window.CSS && CSS.escape) ? CSS.escape(want) : want}"]`);
+    if (t) {
+      t.classList.add("smap-flash");
+      try { t.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
+      setTimeout(() => t.classList.remove("smap-flash"), 2200);
+    }
+  }
+}
+
+// sftpFolderCard : une carte de dossier. Reliée à git → point actif, dépôt + branche + dernière
+// publication + ouvrir le dépôt + sync git ; libre → point sobre, « non relié », date de modification.
+function sftpFolderCard(f) {
+  const dir = f.dir || "";
+  const linked = !!f.git_url;
+  const vis = f.visibility === "public"
+    ? `<span class="sfcard-vis pub" title="Visible publiquement">${ico("globe", 11)} publique</span>`
+    : f.visibility === "private" ? `<span class="sfcard-vis" title="Accès privé">${ico("lock", 11)} privée</span>` : "";
+  const inst = f.known_instance
+    ? `<span class="smap-chip" title="Dépôt d'une instance SituLab connue : clone privé possible via son jeton">${ico("link", 11)} ${esc(f.known_instance)}</span>` : "";
+  const gitLine = linked
+    ? `<div class="sfcard-git">${ico("branch", 13)} <code>${esc(ownerRepoOf(f.git_url))}</code> <span class="muted">@${esc(f.git_ref || "main")}</span> ${inst}</div>`
+    : `<div class="sfcard-git free">${ico("link", 13)} <span class="muted">Dossier libre, non relié à git</span></div>`;
+  const pub = linked
+    ? (f.last_git_sync ? `${ico("clock", 11)} publié ${esc(sftpFmtSync(f.last_git_sync))}` : `<span class="never">${ico("clock", 11)} jamais publié</span>`)
+    : (f._mod ? `${ico("clock", 11)} modifié ${esc(sftpFmtDate(f._mod))}` : `${ico("clock", 11)} —`);
+  const title = esc(f.name || f.slug || dir || "(racine)");
+  // Niveau B (boutons) : les gestes « faire ». Niveau C (liens) : navigation / info, poids moindre.
+  const syncBtn = linked ? `<button class="btn btn-ghost btn-sm" data-act="sync">${ico("upload", 12)} Sync git</button>` : "";
+  const openLink = linked ? `<button class="sflink" data-act="open">${ico("branch", 12)} Ouvrir le dépôt</button>` : "";
+  return `<article class="sfcard ${linked ? "is-linked" : "is-free"}" data-folder="${esc(dir)}" title="Consulter ${title}">
+    <header class="sfcard-h"><span class="sfcard-dot" aria-hidden="true"></span>
+      <div class="sfcard-ttl"><button class="sfcard-name" data-act="consult">${title}</button><code class="sfcard-dir">${esc(dir || "(racine)")}</code></div>
+      ${vis}<span class="sfcard-chev" aria-hidden="true">${ico("chevronRight", 16)}</span></header>
+    ${f.description ? `<p class="sfcard-desc">${esc(f.description)}</p>` : ""}
+    ${gitLine}
+    <div class="sfcard-meta"><span class="sfcard-pub">${pub}</span></div>
+    <footer class="sfcard-acts">
+      <span class="sfcard-acts-do">
+        <button class="btn btn-ghost btn-sm sfcard-do" data-act="deposit">${ico("upload", 12)} Déposer</button>
+        ${syncBtn}
+      </span>
+      <span class="sfcard-acts-nav">${openLink}<button class="sflink" data-act="liaison">${ico("link", 12)} Liaison git</button></span>
+    </footer>
+  </article>`;
+}
+
+// sftpCardAction : dispatch des actions d'une carte.
+function sftpCardAction(c, f, act) {
+  switch (act) {
+    case "deposit": return sftpDepositModal(c, f.dir || "", () => sftpRenderBody());
+    case "sync": return f.git_url ? sftpUpdateFolderModal(c, f, () => sftpRenderBody()) : null;
+    case "open": return f.git_url ? openGitRepoFromWebDAV(f.git_url, f.known_instance) : null;
+    case "liaison": return sftpLiaisonModal(c, f);
+    default: return sftpOpenDetail(c, f.dir || "");
+  }
+}
+
+function sftpOpenDetail(c, dir) { sftpUI.view = "detail"; sftpUI.dir = dir; sftpRenderBody(); }
+
+// sftpRenderDetail : page d'un dossier — en-tête (dépôt git lié, actions), puis l'explorateur unique
+// rooté sur CE dossier, avec suppression par ligne (PIN) et import/sync depuis l'en-tête.
+async function sftpRenderDetail(c, dir) {
+  const host = el("sftp-main"); if (!host) return;
+  let p = { dir: dir, name: dir || "(racine)" };
+  try {
+    const m = await App().SFTPGitMapping(c.name);
+    if (m && m.projects) { const hit = m.projects.find((x) => (x.dir || "") === dir); if (hit) p = hit; }
+  } catch (e) { if (isLocked(e)) return handleLock(); }
+  const linked = !!p.git_url;
+  const vis = p.visibility === "public"
+    ? `<span class="sfcard-vis pub">${ico("globe", 11)} publique</span>`
+    : p.visibility === "private" ? `<span class="sfcard-vis">${ico("lock", 11)} privée</span>` : "";
+  const gitLine = linked
+    ? `<div class="sfd-git">${ico("branch", 13)} <code>${esc(ownerRepoOf(p.git_url))}</code> <span class="muted">@${esc(p.git_ref || "main")}</span>${p.known_instance ? ` <span class="smap-chip">${ico("link", 11)} ${esc(p.known_instance)}</span>` : ""}${p.last_git_sync ? ` <span class="smap-sync">${ico("clock", 11)} publié ${esc(sftpFmtSync(p.last_git_sync))}</span>` : ""}</div>`
+    : `<div class="sfd-git free">${ico("link", 13)} <span class="muted">Dossier libre, non relié à un dépôt git</span></div>`;
+  host.innerHTML = `<div class="sfd">
+    <div class="sfd-top"><button class="btn btn-ghost btn-sm" id="sfd-back">${ico("chevronLeft", 14)} Tous les dossiers</button></div>
+    <div class="sfd-head">
+      <div class="sfd-ttl"><b>${esc(p.name || dir || "(racine)")}</b> <code>${esc(dir || "(racine)")}</code> ${vis}</div>
+      <div class="sfd-acts">
+        <button class="btn btn-primary btn-sm" id="sfd-deposit">${ico("upload", 13)} Déposer</button>
+        ${linked ? `<button class="btn btn-ghost btn-sm" id="sfd-sync">${ico("upload", 13)} Sync git</button>` : ""}
+        <span class="sfd-acts-nav">${linked ? `<button class="sflink" id="sfd-open">${ico("branch", 13)} Ouvrir le dépôt</button>` : ""}<button class="sflink" id="sfd-liaison">${ico("link", 13)} Liaison git</button></span>
+      </div>
+    </div>
+    ${gitLine}
+    <div class="callout sfd-note">${ico("info", 13)} Supprimer un élément le retire <b>du serveur en ligne</b> (geste explicite, sous PIN). Le dépôt, lui, n'efface jamais : il n'ajoute et ne met à jour que ce que vous publiez.</div>
+    <div id="sfd-xp" class="sftp-xp"></div>
+  </div>`;
+  el("sfd-back").onclick = () => { sftpUI.view = "grid"; sftpUI.dir = null; sftpRenderBody(); };
+  el("sfd-liaison").onclick = () => sftpLiaisonModal(c, p);
+
+  const joinRel = (a, b) => [a, b].map((x) => (x || "").replace(/^\/+|\/+$/g, "")).filter(Boolean).join("/");
+  const rootBase = joinRel(c.root_dir === "/" ? "" : (c.root_dir || ""), dir); // dossier, relatif à la racine du serveur
+  const rootPrefix = "/" + rootBase; // chemin serveur de ce dossier (pour relativiser l'affichage)
   const toRel = (abs) => {
     let r = abs || "";
-    if (root !== "/" && r.indexOf(root) === 0) r = r.slice(root.length);
+    if (rootPrefix !== "/" && r.indexOf(rootPrefix) === 0) r = r.slice(rootPrefix.length);
     return r.replace(/^\/+/, "");
   };
-  let cur = "";
-  const xp = mountExplorer(host, {
-    root: root,
+  const xp = mountExplorer(el("sfd-xp"), {
+    root: p.name || dir || "racine",
     startPath: "",
     emptyText: "Dossier vide côté serveur.",
-    onNav: (p) => { cur = p || ""; },
-    load: async (p) => {
-      const es = (await App().SFTPList(c.name, p || "")) || [];
+    load: async (sub) => {
+      const es = (await App().SFTPList(c.name, joinRel(dir, sub))) || [];
       return es.map((e) => {
         const dd = new Date(e.mod_time);
         const date = (e.mod_time && !isNaN(dd.getTime()) && dd.getUTCFullYear() > 1) ? e.mod_time : "";
         return { name: e.name, path: toRel(e.path), type: e.is_dir ? "dir" : "file", size: e.is_dir ? 0 : e.size, date };
       });
     },
+    rowActions: (e) => `<button class="icon-del" data-action="del" title="Supprimer « ${esc(e.name)} » du serveur" aria-label="Supprimer « ${esc(e.name)} » du serveur">${ICO_TRASH}</button>`,
+    onAction: (e, act) => { if (act === "del") sftpDeleteFlow(c, joinRel(dir, e.path), e.type === "dir", () => xp.refresh()); },
   });
-  const dep = el("sftp-dep");
-  if (dep) dep.onclick = () => sftpDepositModal(c, cur, () => xp.refresh());
-  // Mapping « dossiers ↔ dépôts git » (lu depuis le serveur) : affiché par dossier, mise à jour par dossier.
-  sftpRenderMapPanel(c, () => xp.refresh());
+  el("sfd-deposit").onclick = () => sftpDepositModal(c, dir, () => xp.refresh());
+  if (linked) {
+    el("sfd-sync").onclick = () => sftpUpdateFolderModal(c, p, () => xp.refresh());
+    el("sfd-open").onclick = () => openGitRepoFromWebDAV(p.git_url, p.known_instance);
+  }
+}
+
+// sftpDeleteFlow : suppression EXPLICITE d'un fichier/dossier EN LIGNE (PIN). La fenêtre PIN affiche la
+// cible en toutes lettres : c'est l'acte de confirmation ET l'autorisation (le dépôt, lui, reste additif).
+function sftpDeleteFlow(c, relPath, isDir, onDone) {
+  pinConfirm(`Supprimer en ligne ${isDir ? "le dossier" : "le fichier"} « ${relPath} » sur ${c.name}`, async (pin) => {
+    try {
+      await App().SFTPDelete(c.name, relPath, pin);
+      toast(`${isDir ? "Dossier" : "Fichier"} supprimé du serveur`, "ok");
+      if (onDone) onDone();
+    } catch (e) {
+      if (isLocked(e)) return handleLock();
+      toast(cleanErr(e), "err");
+    }
+  });
+}
+
+// sftpLiaisonModal : la liaison dossier ↔ dépôt git vit côté lab.apcom (source de vérité du mapping).
+// SituLab la LIT et propose « Sync git » ; pour la poser/changer, on ouvre le projet sur lab.apcom.
+function sftpLiaisonModal(c, p) {
+  const base = sftpBaseURL(c);
+  const linked = !!p.git_url;
+  const body = `<div class="field">
+    ${linked
+      ? `<p>Ce dossier est relié au dépôt git :</p>
+         <div class="callout">${ico("branch", 14)} <code>${esc(p.git_url)}</code> <span class="muted">@${esc(p.git_ref || "main")}</span></div>
+         <p class="sub">La liaison dossier ↔ dépôt git est gérée côté <b>lab.apcom</b> (source de vérité). Pour la modifier ou la retirer, ouvrez le projet sur lab.apcom ; SituLab relira le mapping au prochain affichage.</p>`
+      : `<p>Ce dossier n'est <b>pas</b> relié à un dépôt git.</p>
+         <p class="sub">La liaison se pose côté <b>lab.apcom</b> (source de vérité du mapping) : ouvrez le projet et renseignez son dépôt git source. SituLab la lira ensuite et proposera « Sync git ».</p>`}
+  </div>`;
+  openModal("Liaison git du dossier", body, () => { if (base) safeOpenURL(base); closeModal(); });
+  const ok = el("modal-ok"); if (ok) ok.textContent = base ? "Ouvrir lab.apcom ↗" : "Fermer";
 }
 
 /* ======================= Déposer (modale : source → prévisualisation → PIN) ======================= */
 
 // sftpDepositModal : fenêtre de dépôt pour une connexion. remoteRel = dossier de destination (relatif à
-// la racine, prérempli depuis l'endroit parcouru). onDone : rafraîchit l'arborescence après dépôt.
+// la racine, prérempli depuis le dossier courant). onDone : rafraîchit l'affichage après dépôt.
 function sftpDepositModal(c, remoteRel, onDone) {
   const root = c.root_dir || "/";
   let kind = "files", folder = "";
@@ -198,86 +384,6 @@ function sftpRenderReport(rep) {
 
 /* ======================= Mettre à jour depuis le dépôt git lié (v1.22.2) ======================= */
 
-// sftpFmtSync : rend une date de dernière sync git en relatif court (« à l'instant », « il y a 3 h »,
-// « il y a 2 j »), avec repli sur la date absolue au-delà d'une semaine.
-function sftpFmtSync(iso) {
-  const t = Date.parse(iso); if (isNaN(t)) return "";
-  const s = Math.max(0, (Date.now() - t) / 1000);
-  if (s < 90) return "à l'instant";
-  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
-  if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
-  if (s < 7 * 86400) return `il y a ${Math.round(s / 86400)} j`;
-  return sftpFmtDate(iso);
-}
-
-// sftpRenderMapPanel : CARTOGRAPHIE DES DÉPÔTS (v1.22.5) — présentation futuriste. Le mapping
-// (dossier ↔ dépôt git) est lu depuis le SERVEUR (source de vérité, lab.apcom) et affiché PAR DOSSIER.
-// Les dossiers RELIÉS à un dépôt git (projet + source git + dernière publication) forment une grille de
-// cartes en HAUT, avec leur bouton « Publier depuis git » ; les dossiers encore LIBRES (sans dépôt lié)
-// sont listés sobrement EN DESSOUS. Croise chaque dépôt git avec les instances SituLab connues.
-async function sftpRenderMapPanel(c, onFolderUpdated) {
-  const host = el("sftp-map"); if (!host) return;
-  let m;
-  try { m = await App().SFTPGitMapping(c.name); } catch (e) { host.innerHTML = ""; return; }
-  if (!m || !m.supported || !(m.projects && m.projects.length)) { host.innerHTML = ""; return; }
-  const linked = m.projects.filter((p) => p.git_url);
-  const unlinked = m.projects.filter((p) => !p.git_url);
-
-  const card = (p) => {
-    const dir = p.dir || "(racine)";
-    const inst = p.known_instance
-      ? `<span class="smap-chip" title="Dépôt d'une instance SituLab : clone privé possible via son jeton">${ico("link", 11)} ${esc(p.known_instance)}</span>`
-      : "";
-    const sync = p.last_git_sync
-      ? `<span class="smap-sync" title="Dernière publication git vers ce dossier">${ico("clock", 11)} publié ${esc(sftpFmtSync(p.last_git_sync))}</span>`
-      : `<span class="smap-sync never" title="Jamais publié depuis ce poste">${ico("clock", 11)} jamais publié</span>`;
-    // Boucle inverse (v1.22.10) : ouvrir le DÉPÔT GIT correspondant dans SituLab (page Dépôts git).
-    const openGit = `<button class="btn btn-ghost btn-sm smap-open" data-mapopen="${esc(p.dir)}" title="Ouvrir le dépôt git « ${esc(ownerRepoOf(p.git_url))} » dans SituLab">${ico("branch", 12)} Ouvrir le dépôt</button>`;
-    return `<div class="smap-card" data-smapdir="${esc(p.dir)}">
-      <div class="smap-card-head"><span class="smap-dot" aria-hidden="true"></span>
-        <b class="smap-name">${esc(p.name || p.slug)}</b><code class="smap-dir">${esc(dir)}</code></div>
-      <div class="smap-git"><code>${esc(p.git_url)}</code> <span class="muted">@${esc(p.git_ref || "main")}</span> ${inst}</div>
-      <div class="smap-foot">${sync}
-        <span class="smap-acts">${openGit}
-        <button class="btn btn-ghost btn-sm smap-upd" data-mapupd="${esc(p.dir)}">${ico("upload", 12)} Publier depuis git</button></span></div>
-    </div>`;
-  };
-
-  const grid = linked.length
-    ? `<div class="smap-grid">${linked.map(card).join("")}</div>`
-    : `<div class="smap-blank">Aucun dossier relié à un dépôt git. Reliez-en un côté lab.apcom pour publier en un clic.</div>`;
-  const libre = unlinked.length
-    ? `<div class="smap-unlinked"><div class="smap-sub">${ico("folder", 12)} Dossiers libres <span class="muted">· à relier sur lab.apcom</span></div>${
-        unlinked.map((p) => `<span class="smap-utag"><code>${esc(p.dir || "(racine)")}</code> ${esc(p.name || p.slug)}</span>`).join("")}</div>`
-    : "";
-
-  host.innerHTML = `<div class="smap">
-    <div class="smap-head">${ico("branch", 14)} <b>Cartographie des dépôts</b>
-      <span class="muted">· ${esc(m.account)} · ${esc(m.scope === "project" ? "ce projet" : "tout l'espace")}</span>
-      <span class="smap-count">${linked.length} relié${linked.length > 1 ? "s" : ""}${unlinked.length ? ` · ${unlinked.length} libre${unlinked.length > 1 ? "s" : ""}` : ""}</span></div>
-    ${grid}${libre}</div>`;
-  host.querySelectorAll("[data-mapupd]").forEach((b) => b.onclick = () => {
-    const p = m.projects.find((x) => x.dir === b.dataset.mapupd);
-    if (p) sftpUpdateFolderModal(c, p, onFolderUpdated);
-  });
-  // Boucle inverse : ouvrir le dépôt git lié dans SituLab (page Dépôts git).
-  host.querySelectorAll("[data-mapopen]").forEach((b) => b.onclick = () => {
-    const p = m.projects.find((x) => x.dir === b.dataset.mapopen);
-    if (p && p.git_url) openGitRepoFromWebDAV(p.git_url, p.known_instance);
-  });
-  // Focus croisé (venant d'un badge « en ligne » de la page Dépôts git) : surligne + défile vers la
-  // carte du dossier demandé, puis consomme la cible (une seule fois).
-  if (sftpUI.focusDir !== undefined && sftpUI.focusDir !== null) {
-    const want = sftpUI.focusDir; sftpUI.focusDir = null;
-    const target = host.querySelector(`[data-smapdir="${(window.CSS && CSS.escape) ? CSS.escape(want) : want}"]`);
-    if (target) {
-      target.classList.add("smap-flash");
-      try { target.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
-      setTimeout(() => target.classList.remove("smap-flash"), 2200);
-    }
-  }
-}
-
 // sftpUpdateFolderModal : publie l'arbre du dépôt git lié à UN DOSSIER (sa branche) vers ce dossier.
 // Prévisualisation possible, puis dépôt sous PIN. Dépôts privés OK via le jeton de l'instance.
 function sftpUpdateFolderModal(c, p, onDone) {
@@ -348,7 +454,7 @@ async function renderSettingsSFTP() {
     const br = ev.target.closest("[data-browse]"), df = ev.target.closest("[data-default]"), ed = ev.target.closest("[data-edit]"), dl = ev.target.closest("[data-del]");
     const c = conns.find((x) => x.name === (br ? br.dataset.browse : df ? df.dataset.default : ed ? ed.dataset.edit : dl ? dl.dataset.del : ""));
     if (!c) return;
-    if (br) { sftpUI.conn = c.name; return navTo("sftp"); }
+    if (br) { sftpUI.conn = c.name; sftpUI.view = "grid"; sftpUI.dir = null; return navTo("sftp"); }
     if (df) return App().SetDefaultSFTP(c.name).then(() => { toast("Défaut mis à jour", "ok"); renderSettingsSFTP(); }).catch((e) => toast(cleanErr(e), "err"));
     if (ed) return editSFTPModal(c, renderSettings);
     if (dl) return removeSFTPFlow(c, renderSettings);
