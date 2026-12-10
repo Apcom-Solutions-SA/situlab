@@ -2,6 +2,14 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.15] — 2026-12-10
+
+Cycle **1.22**. Correctif de mise à jour. L'installateur **ferme l'utilitaire résident en cours** avant de réécrire le binaire, puis le **relance** une fois l'installation terminée. Sans cela, le `.exe` verrouillé par le processus résident n'était pas remplacé et le picto continuait d'afficher la version précédente.
+
+### Corrigé
+
+- **Mise à jour propre de l'utilitaire résident.** L'installateur Windows ferme toute instance de SituLab en cours (fermeture douce puis forcée) avant d'écrire le nouveau binaire, ce qui évite le verrou de fichier qui laissait la version périmée en mémoire. Une fois l'installation faite, il relance l'utilitaire en tant qu'utilisateur (dés-élevé via le shell), pour que le picto reflète aussitôt la nouvelle version. En mode silencieux, la relance a lieu sans interaction.
+
 ## [1.22.14] — 2026-12-10
 
 Cycle **1.22**. SituLab suit les **versions de maquette** d'un projet git-lié : chaque version publiée est déposée dans un sous-dossier caché du dépôt WebDAV (`.versions/<ref>/`) puis enregistrée auprès de lab.apcom, qui en gère l'affichage et la bascule. La vue git montre désormais les **chemins et URL** des dépôts, copiables. Et chaque dépôt WebDAV porte sa propre **politique PIN** : l'utilisateur décide ce qui exige un PIN.

@@ -36,6 +36,12 @@ Var MOD_BACKUP
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom ModulesPageCreate ModulesPageLeave
 !insertmacro MUI_PAGE_INSTFILES
+; Relance de l'utilitaire résident après mise à jour. On passe par une FONCTION (et non un simple
+; chemin d'exe) pour lancer SituLab EN TANT QU'UTILISATEUR : l'installeur tourne en admin, or le picto
+; résident doit tourner avec les droits de l'utilisateur. Case cochée par défaut.
+!define MUI_FINISHPAGE_RUN ""
+!define MUI_FINISHPAGE_RUN_FUNCTION "LaunchSitulab"
+!define MUI_FINISHPAGE_RUN_TEXT "Démarrer SituLab (utilitaire résident)"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -88,7 +94,38 @@ Function BoolStr
   Exch $0
 FunctionEnd
 
+; CloseRunningApp : ferme toutes les instances en cours de ${EXE} pour libérer le binaire avant sa
+; réécriture (mise à jour). D'abord une fermeture DOUCE (taskkill sans /F envoie WM_CLOSE aux fenêtres,
+; laissant l'app faire son bilan de fermeture), puis une fermeture FORCÉE (le picto résident n'a pas
+; toujours de fenêtre qui réponde). /T inclut les process enfants (sous-process WebView2). Les codes de
+; retour sont ignorés : « aucun process trouvé » n'est pas une erreur. nsExec::Exec s'exécute masqué.
+Function CloseRunningApp
+  Push $0
+  DetailPrint "Fermeture de SituLab en cours (mise à jour)..."
+  nsExec::Exec 'taskkill /IM "${EXE}" /T'
+  Pop $0
+  Sleep 1200
+  nsExec::Exec 'taskkill /F /IM "${EXE}" /T'
+  Pop $0
+  Sleep 600
+  Pop $0
+FunctionEnd
+
+; LaunchSitulab : relance l'utilitaire APRÈS mise à jour, EN TANT QU'UTILISATEUR. L'installeur tourne en
+; admin ; lancer l'exe directement le ferait tourner élevé (indésirable pour un résident, et il quête le
+; coffre de l'utilisateur courant). explorer.exe s'exécute, lui, avec les droits de l'utilisateur et
+; relaie donc un lancement dés-élevé.
+Function LaunchSitulab
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\${EXE}"'
+FunctionEnd
+
 Section "SituLab"
+  ; Mise à jour propre : fermer toute instance en cours de l'utilitaire résident AVANT d'écrire le
+  ; binaire. Sinon Windows verrouille le .exe en cours d'exécution, la réécriture échoue et la version
+  ; périmée reste en mémoire (le picto continue d'afficher l'ancienne version). Fermeture douce puis
+  ; forcée (le picto résident n'a pas toujours de fenêtre qui réponde à la fermeture douce).
+  Call CloseRunningApp
+
   SetOutPath "$INSTDIR"
   File "bin\${EXE}"
   File "windows\icon.ico"
@@ -138,6 +175,12 @@ Section "SituLab"
   ; Demande au shell de rafraîchir ses icônes (SHCNE_ASSOCCHANGED) : évite qu'une (ré)installation
   ; au même emplacement laisse une vignette de raccourci périmée dans le cache d'icônes de Windows.
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
+
+  ; En mode interactif, la page FINISH relance l'utilitaire (case cochée). En mode SILENCIEUX (/S), cette
+  ; page n'apparaît pas : on relance ici pour que la version fraîche soit aussitôt résidente.
+  ${If} ${Silent}
+    Call LaunchSitulab
+  ${EndIf}
 SectionEnd
 
 ; AddToUserPath : ajoute le dossier [sommet de pile] au PATH de l'utilisateur (HKCU\Environment),
