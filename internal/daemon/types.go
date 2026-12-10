@@ -69,6 +69,7 @@ type Args struct {
 	SrcRef     string `json:"src_ref,omitempty"`    // sftp.deposit (git) : branche/tag/commit
 	OnExist    string `json:"on_exist,omitempty"`   // sftp.deposit : newer | overwrite | skip
 	RemoteDir  string `json:"remote_dir,omitempty"` // sftp.deposit : dossier distant de destination
+	Slug       string `json:"slug,omitempty"`       // sftp.version : identifiant du projet (lab.apcom)
 }
 
 // Status est l'état renvoyé par OpStatus.

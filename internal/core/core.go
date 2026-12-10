@@ -129,8 +129,13 @@ type Service struct {
 	// par l'App sur un événement Wails « git:changed » pour FORCER le rafraîchissement de l'UI sans
 	// attendre la récupération périodique (optimisation 1.20).
 	gitChg func()
-	jnl    *journal.Journal // journal local des opérations (1.20) : audit des gestes agent + échecs best-effort
-	bkRun  map[string]bool  // plans en cours (anti-concurrence du MÊME plan : la rotation de l'un ne doit pas effacer le bundle frais de l'autre)
+	// lockChg : signal « l'état de la session a changé » (déverrouillée/verrouillée). Posé au démarrage,
+	// câblé par l'App sur un événement Wails « session:lock-changed » ET sur l'icône résidente de la zone
+	// de notification (1.22.13 : picto grisé = verrouillé, logo allumé = déverrouillé). Couvre TOUS les
+	// chemins : unlock par PIN, Lock() explicite, verrou-après-écriture et auto-verrouillage par minuterie.
+	lockChg func(unlocked bool)
+	jnl     *journal.Journal // journal local des opérations (1.20) : audit des gestes agent + échecs best-effort
+	bkRun   map[string]bool  // plans en cours (anti-concurrence du MÊME plan : la rotation de l'un ne doit pas effacer le bundle frais de l'autre)
 }
 
 type repoCache struct {

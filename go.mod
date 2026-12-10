@@ -3,6 +3,7 @@ module situlab
 go 1.27.4
 
 require (
+	fyne.io/systray v1.12.2
 	github.com/pkg/sftp v1.13.13
 	github.com/spf13/cobra v1.8.1
 	github.com/wailsapp/wails/v2 v2.17.0

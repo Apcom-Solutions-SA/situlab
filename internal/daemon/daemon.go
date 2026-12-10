@@ -752,17 +752,51 @@ func (d *Daemon) dispatch(op string, a Args) (any, error) {
 			return d.svc.SFTPGitLinks()
 		})
 	case OpSFTPDeposit:
-		// Publication en ligne : PIN TOUJOURS (geste sensible). L'agent prépare, l'humain débloque.
-		intent := clampIntent(a.Intent)
-		reason := "Autoriser le dépôt SFTP vers « " + a.SFTP + ":" + a.RemoteDir + " »"
-		pin, err := d.writePIN(reason, nil, "push", intent)
-		if err != nil {
-			return nil, err
-		}
-		return d.svc.SFTPDeposit(a.SFTP, a.RemoteDir, sftpSourceOf(a), a.OnExist, pin)
+		// Publication en ligne : selon la POLITIQUE PIN de la connexion (1.22.14). L'agent prépare ;
+		// l'humain débloque quand la politique l'exige.
+		reason := "Autoriser le dépôt WebDAV vers « " + a.SFTP + ":" + a.RemoteDir + " »"
+		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			return d.svc.SFTPDeposit(a.SFTP, a.RemoteDir, sftpSourceOf(a), a.OnExist, pin)
+		})
+	case OpSFTPVersion:
+		reason := "Autoriser la publication de la version « " + a.SrcRef + " » du projet « " + a.Slug + " » sur « " + a.SFTP + " »"
+		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			return d.svc.SFTPPublishVersion(a.SFTP, a.Slug, a.SrcRef, pin)
+		})
+	case OpSFTPVersionPlan:
+		return d.withSession(func() (any, error) {
+			return d.svc.SFTPPlanVersion(a.SFTP, a.Slug, a.SrcRef)
+		})
+	case OpSFTPVersions:
+		return d.withSession(func() (any, error) {
+			return d.svc.SFTPVersions(a.SFTP, a.Slug)
+		})
 
 	default:
 		return nil, errors.New("opération inconnue : " + op)
+	}
+}
+
+// sftpWriteGate applique la politique PIN d'une connexion WebDAV à une action d'écriture (1.22.14) :
+// « forbid » refuse avant toute fenêtre PIN (fail-closed) ; « none » exécute en autonomie (session
+// garantie, aucun PIN) ; « pin » demande le PIN à l'humain puis exécute. run reçoit le PIN à transmettre
+// au cœur (vide pour « none »).
+func (d *Daemon) sftpWriteGate(conn, reason string, a Args, run func(pin string) (any, error)) (any, error) {
+	lvl, err := d.svc.SFTPActionLevel(conn, config.SFTPWrite)
+	if err != nil {
+		return nil, err
+	}
+	switch lvl {
+	case config.SFTPLevelForbid:
+		return nil, errors.New("action interdite par la politique de cette connexion WebDAV")
+	case config.SFTPLevelNone:
+		return d.withSession(func() (any, error) { return run("") })
+	default:
+		pin, err := d.writePIN(reason, nil, "push", clampIntent(a.Intent))
+		if err != nil {
+			return nil, err
+		}
+		return run(pin)
 	}
 }
 

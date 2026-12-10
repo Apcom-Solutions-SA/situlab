@@ -105,6 +105,10 @@ type Config struct {
 	// purge PROPOSÉE à la fermeture de SituLab (modale intelligente). Vide = aucune proposition.
 	ClosePurgeAgents []string `json:"close_purge_agents,omitempty"`
 
+	// Tray (1.22.13) : préférences de l'utilitaire résident (zone de notification). Aucun secret, hors
+	// périmètre de la signature de politique (SecurityDigest) : purement confort d'affichage/démarrage.
+	Tray TrayPrefs `json:"tray,omitempty"`
+
 	// PolicySig : signature d'INTÉGRITÉ de la politique de sécurité (v1.16, fermeture P3). HMAC (clé
 	// d'appareil) sur SecurityDigest() — les champs qui décident du PIN et du périmètre (rôle +
 	// pin_policy par instance, allowed/denied_dirs + pin_policy par cloud, read_only). Écrite par
@@ -112,6 +116,15 @@ type Config struct {
 	// de config.json (hors SituLab) invalide la signature → le cœur retombe en position fermée (PIN
 	// exigé, lecture seule). N'est PAS un secret.
 	PolicySig string `json:"policy_sig,omitempty"`
+}
+
+// TrayPrefs : réglages de l'icône résidente de la zone de notification (1.22.13). Tous optionnels,
+// défauts raisonnables quand absents (voir les accesseurs du cœur, internal/core/tray.go).
+type TrayPrefs struct {
+	AutoStart   bool  `json:"autostart,omitempty"`     // lancer SituLab à l'ouverture de session (autostart OS)
+	StartInTray bool  `json:"start_in_tray,omitempty"` // démarrer replié en tiroir (aucune fenêtre au lancement)
+	Twinkle     *bool `json:"twinkle,omitempty"`       // scintillement du picto déverrouillé ; nil = activé par défaut
+	Disabled    bool  `json:"disabled,omitempty"`      // désactiver complètement le picto résident (fenêtre classique)
 }
 
 // SecurityDigest renvoie une empreinte STABLE (indépendante de l'ordre) des champs de politique qui
@@ -162,16 +175,17 @@ func (c *Config) SecurityDigest() []byte {
 	}
 	sort.Slice(cs, func(a, b int) bool { return cs[a].Name < cs[b].Name })
 	type sftpPol struct {
-		Name string `json:"n"`
-		Host string `json:"h"` // DESTINATION du secret (mot de passe/clé) : doit être intègre (anti-redirection)
-		Port int    `json:"po"`
-		User string `json:"us"`
-		Auth string `json:"a"`
-		Key  string `json:"k"` // empreinte de la clé d'hôte acceptée : signée, sinon un MITM accepté silencieusement
+		Name string         `json:"n"`
+		Host string         `json:"h"` // DESTINATION du secret (mot de passe/clé) : doit être intègre (anti-redirection)
+		Port int            `json:"po"`
+		User string         `json:"us"`
+		Auth string         `json:"a"`
+		Key  string         `json:"k"`           // empreinte de la clé d'hôte acceptée : signée, sinon un MITM accepté silencieusement
+		PIN  *SFTPPINPolicy `json:"p,omitempty"` // politique PIN par action (1.22.14) : signée. omitempty = une politique absente (défaut) n'altère pas l'empreinte des configs existantes (pas de re-validation forcée à la mise à niveau)
 	}
 	ss := make([]sftpPol, 0, len(c.SFTPConns))
 	for _, sc := range c.SFTPConns {
-		ss = append(ss, sftpPol{strings.ToLower(strings.TrimSpace(sc.Name)), strings.ToLower(strings.TrimSpace(sc.Host)), sc.EffectivePort(), strings.TrimSpace(sc.User), sc.AuthMethod(), strings.TrimSpace(sc.HostKey)})
+		ss = append(ss, sftpPol{strings.ToLower(strings.TrimSpace(sc.Name)), strings.ToLower(strings.TrimSpace(sc.Host)), sc.EffectivePort(), strings.TrimSpace(sc.User), sc.AuthMethod(), strings.TrimSpace(sc.HostKey), sc.PINPolicy})
 	}
 	sort.Slice(ss, func(a, b int) bool { return ss[a].Name < ss[b].Name })
 	payload := struct {

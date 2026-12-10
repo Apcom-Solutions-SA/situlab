@@ -59,6 +59,8 @@ const ICON_PATHS = {
   switch: '<path d="M16 3h5v5M21 3l-8 8M8 21H3v-5M3 21l8-8"/>',
   // balai (1.18.5) : « purger » = NETTOYER les données accumulées, pas supprimer l'agent.
   broom: '<path d="M20 4 10.5 13.5"/><path d="M9 12 12 15 9 19 5 16Z"/><path d="M10 13 6.3 17"/><path d="M11 14 7.7 18"/>',
+  // copier (1.22.14) : deux feuillets superposés — copier une URL ou un chemin dans le presse-papiers.
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
 };
 function ico(name, size) {
   const p = ICON_PATHS[name]; if (!p) return "";

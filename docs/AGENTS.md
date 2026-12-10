@@ -40,6 +40,7 @@
 | où un projet est **publié en ligne** (dépôt git → dossier WebDAV, dernière publication) | `situlab map --output json` (champ `webdav`) |
 | l'index inverse « dépôt git → dépôt WebDAV » (toutes connexions) | `situlab sftp links --output json` |
 | les dossiers accessibles d'un dépôt WebDAV ↔ leur dépôt git | `situlab sftp mapping --output json` |
+| les **versions de maquette** connues de lab pour un projet | `situlab sftp versions <slug> --output json` |
 | la liste exacte des commandes d'un domaine | `situlab <groupe> --help` |
 | lister les KERNEL (actif marqué `*`) | `situlab kernel list` |
 | ouvrir un KERNEL ou un spoke | `situlab kernel open` · `situlab spoke open <nom>` |
@@ -59,10 +60,14 @@
   cloud, **sans PIN** (routine additive) ; ils se font seuls à l'ouverture ou à la fermeture, ou sur
   action manuelle. **WebDAV** : **publication en ligne** de fichiers (une maquette HTML autonome, un
   dossier d'assets, ou l'**arbre d'un dépôt git**) vers un serveur HTTPS/443 (ex. lab.apcom), **PIN
-  requis** (ça sort en ligne), jamais de suppression distante. Le **mapping** du serveur relie chaque
-  dossier à son dépôt git ; `situlab map` referme la boucle côté projets (champ `webdav` : où l'atelier
-  est publié). Pour publier l'arbre d'un dépôt lié : `sftp plan` puis `sftp deposit` avec `source=git`,
-  `path=git_url`, `ref=git_ref`, `remote_dir=dir` (vus dans `sftp mapping`).
+  requis par défaut**, mais chaque dépôt WebDAV porte sa **politique PIN** par action (sans PIN | PIN |
+  interdiction) : la publication peut être rendue autonome. Jamais de suppression distante côté agent.
+  Le **mapping** du serveur relie chaque dossier à son dépôt git ; `situlab map` referme la boucle côté
+  projets (champ `webdav` : où l'atelier est publié). Pour publier l'arbre d'un dépôt lié : `sftp plan`
+  puis `sftp deposit` avec `source=git`, `path=git_url`, `ref=git_ref`, `remote_dir=dir`.
+- **Versions de maquette.** Une version publiée d'un projet git-lié se dépose dans `<projet>/.versions/<ref>/`
+  et s'enregistre auprès de lab : `situlab sftp version <slug> [--ref <tag|commit>]` (ou `--dry-run` pour
+  simuler), `sftp_publish_version` / `sftp_plan_version` en MCP. La courante reste à la racine du projet.
 - **local ↔ atelier ↔ vitrine.** Le clone **local** a pour `origin` l'**atelier** (lien **EXACT**, même
   URL). La **vitrine** (production) est un dépôt **séparé**, alimenté par **promotion** (version ou tag)
   sous PIN, **jamais** par un push direct. Le local ne « connaît » que son atelier.

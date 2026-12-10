@@ -16,6 +16,34 @@ function providerMark(instance) {
   if (prov === "github" || url.includes("github.")) return ZICON.github;
   return ZICON.forgejo; // Forgejo et Gitea partagent l'API ; même pictogramme « forge »
 }
+// Coordonnées d'un dépôt (1.22.14) : chemin local sur ce poste et URL distantes (atelier, vitrine),
+// AFFICHÉS et COPIABLES. L'humain comme l'agent manquaient de ces repères dans la vue git. Les URL sont
+// construites best-effort depuis la base de l'instance (même logique que « Ouvrir en ligne »).
+function instWebBase(instance) {
+  const i = (state.instances || []).find((x) => x.name === instance) || {};
+  let base = (i.url || "").replace(/\/+$/, "");
+  if ((i.provider || "").toLowerCase() === "github" || /github\./i.test(base)) base = "https://github.com";
+  return base;
+}
+function repoWebURLFor(instance, owner, repo) {
+  const base = instWebBase(instance);
+  if (!base || !owner || !repo) return "";
+  return base + "/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo);
+}
+function repoCloneURLFor(instance, owner, repo) {
+  const w = repoWebURLFor(instance, owner, repo);
+  return w ? w + ".git" : "";
+}
+// gpCoordRow : une ligne « étiquette · valeur monospace · bouton copier ». Rien si la valeur manque.
+function gpCoordRow(label, value) {
+  if (!value) return "";
+  return `<div class="gp-coord">
+    <span class="gp-coord-lbl">${esc(label)}</span>
+    <code class="gp-coord-val" title="${esc(value)}">${esc(value)}</code>
+    <button type="button" class="gp-copy" data-gpcopy="${esc(value)}" title="Copier" aria-label="Copier ${esc(label)}">${ico("copy", 13)}</button>
+  </div>`;
+}
+
 // Icône d'un projet : pastille de couleur avec initiales (choix par défaut) ou image MAISON recadrée en
 // carré, stockée en data URL dans le champ `icon`. La grille d'emojis a été retirée en 1.18.2.
 
@@ -622,6 +650,7 @@ async function fillLocalTab(b) {
     return;
   }
   box.innerHTML = `
+    <section class="gp-sec gp-coords">${gpCoordRow("Chemin local", path)}</section>
     <section class="gp-sec">
       <div class="gp-sec-h"><span class="gp-sec-t">⎇ Branches ${helpDot("git-local")}</span>
         <button class="btn btn-ghost btn-sm" data-gpnewbranch>${ico("plus", 14)} Nouvelle branche</button></div>
@@ -715,9 +744,12 @@ function remoteGroupHTML(g, which, b) {
   const ico = atelier ? ZICON.forgejo : ZICON.github;
   const promo = !atelier ? `<button class="btn btn-primary btn-sm" data-gppromote="${esc(b.name)}" data-pidx="${g.t.origIdx}" data-plabel="${esc(g.t.owner + "/" + g.t.repo)}">Promouvoir →</button>` : "";
   const head = `<div class="gp-remote-h">${ico}<b>${esc(g.t.owner)}/${esc(g.t.repo)}</b> <span class="muted">${esc(g.t.instance)}</span>${promo}</div>`;
-  if (g.err) return `<div class="gp-remote-group gp-remote-${which}">${head}<div class="muted" style="padding:6px 2px">Branches indisponibles : ${esc(g.err)}</div></div>`;
+  const webU = repoWebURLFor(g.t.instance, g.t.owner, g.t.repo);
+  const cloneU = repoCloneURLFor(g.t.instance, g.t.owner, g.t.repo);
+  const coords = (webU || cloneU) ? `<div class="gp-coords">${gpCoordRow("Page du dépôt", webU)}${gpCoordRow("URL de clone", cloneU)}</div>` : "";
+  if (g.err) return `<div class="gp-remote-group gp-remote-${which}">${head}${coords}<div class="muted" style="padding:6px 2px">Branches indisponibles : ${esc(g.err)}</div></div>`;
   const rows = g.branches.length ? g.branches.map((br) => remoteBranchRowHTML(br, g, which)).join("") : `<div class="muted" style="padding:6px 2px">Aucune branche.</div>`;
-  return `<div class="gp-remote-group gp-remote-${which}">${head}<div class="gp-list">${rows}</div></div>`;
+  return `<div class="gp-remote-group gp-remote-${which}">${head}${coords}<div class="gp-list">${rows}</div></div>`;
 }
 
 // remoteBranchRowHTML : une branche distante. La branche par défaut porte un badge et N'EST PAS
@@ -829,6 +861,12 @@ function bindGitPanel(b, refresh) {
   const reload = refresh || (() => fillGitTab(b));
   const path = b.local && b.local.path;
   root.onclick = async (ev) => {
+    const cp = ev.target.closest("[data-gpcopy]"); // copier un chemin/URL de dépôt (1.22.14)
+    if (cp) {
+      try { await navigator.clipboard.writeText(cp.dataset.gpcopy); toast("Copié", "ok"); }
+      catch (_) { toast("Copie impossible, sélectionnez le texte puis Ctrl+C", "err"); }
+      return;
+    }
     const wt = ev.target.closest("[data-wttoggle]"); // copies de travail repliables (P4)
     if (wt) { const box = el("gp-worktrees"); if (box) box.classList.toggle("acc-collapsed"); wt.classList.toggle("collapsed"); return; }
     // Changement d'onglet (bascule la classe active + remplit).

@@ -745,6 +745,24 @@ func (r *remote) SFTPDeposit(conn, remoteDir, srcKind, srcPath, srcRef, onExist 
 	return &rep, err
 }
 
+func (r *remote) SFTPPlanVersion(conn, slug, ref string) (*core.SFTPVersionResult, error) {
+	var res core.SFTPVersionResult
+	err := r.call(daemon.OpSFTPVersionPlan, daemon.Args{SFTP: conn, Slug: slug, SrcRef: ref}, &res)
+	return &res, err
+}
+
+func (r *remote) SFTPPublishVersion(conn, slug, ref string) (*core.SFTPVersionResult, error) {
+	var res core.SFTPVersionResult
+	err := r.call(daemon.OpSFTPVersion, daemon.Args{SFTP: conn, Slug: slug, SrcRef: ref}, &res)
+	return &res, err
+}
+
+func (r *remote) SFTPVersions(conn, slug string) (*core.SFTPVersionIndex, error) {
+	var idx core.SFTPVersionIndex
+	err := r.call(daemon.OpSFTPVersions, daemon.Args{SFTP: conn, Slug: slug}, &idx)
+	return &idx, err
+}
+
 func (r *remote) SFTPGitMapping(conn string) (*core.SFTPMapping, error) {
 	var m core.SFTPMapping
 	err := r.call(daemon.OpSFTPMapping, daemon.Args{SFTP: conn}, &m)

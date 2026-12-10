@@ -169,6 +169,7 @@ function sftpFolderCard(f) {
   const title = esc(f.name || f.slug || dir || "(racine)");
   // Niveau B (boutons) : les gestes « faire ». Niveau C (liens) : navigation / info, poids moindre.
   const syncBtn = linked ? `<button class="btn btn-ghost btn-sm" data-act="sync">${ico("upload", 12)} Sync git</button>` : "";
+  const verBtn = linked ? `<button class="btn btn-ghost btn-sm" data-act="version" title="Publier une version de maquette (tag/commit) dans .versions/ et l'enregistrer auprès de lab">${ico("tag", 12)} Publier version</button>` : "";
   const openLink = linked ? `<button class="sflink" data-act="open">${ico("branch", 12)} Ouvrir le dépôt</button>` : "";
   return `<article class="sfcard ${linked ? "is-linked" : "is-free"}" data-folder="${esc(dir)}" title="Consulter ${title}">
     <header class="sfcard-h"><span class="sfcard-dot" aria-hidden="true"></span>
@@ -180,7 +181,7 @@ function sftpFolderCard(f) {
     <footer class="sfcard-acts">
       <span class="sfcard-acts-do">
         <button class="btn btn-ghost btn-sm sfcard-do" data-act="deposit">${ico("upload", 12)} Déposer</button>
-        ${syncBtn}
+        ${syncBtn}${verBtn}
       </span>
       <span class="sfcard-acts-nav">${openLink}<button class="sflink" data-act="liaison">${ico("link", 12)} Liaison git</button></span>
     </footer>
@@ -192,6 +193,7 @@ function sftpCardAction(c, f, act) {
   switch (act) {
     case "deposit": return sftpDepositModal(c, f.dir || "", () => sftpRenderBody());
     case "sync": return f.git_url ? sftpUpdateFolderModal(c, f, () => sftpRenderBody()) : null;
+    case "version": return f.git_url ? sftpPublishVersionModal(c, f, () => sftpRenderBody()) : null;
     case "open": return f.git_url ? openGitRepoFromWebDAV(f.git_url, f.known_instance) : null;
     case "liaison": return sftpLiaisonModal(c, f);
     default: return sftpOpenDetail(c, f.dir || "");
@@ -199,6 +201,54 @@ function sftpCardAction(c, f, act) {
 }
 
 function sftpOpenDetail(c, dir) { sftpUI.view = "detail"; sftpUI.dir = dir; sftpRenderBody(); }
+
+// sftpPublishVersionModal : publier une VERSION de maquette d'un projet git-lié (1.22.14). Choix de la
+// réf (tag/commit), simulation, puis dépôt .versions/<ref>/ + enregistrement lab. Le PIN suit la
+// POLITIQUE du dépôt (sans PIN = autonome ; PIN = fenêtre ; interdiction = bouton désactivé).
+function sftpPublishVersionModal(c, f, onDone) {
+  const slug = f.slug || f.dir || "";
+  const defRef = f.git_ref || "";
+  const wlvl = sftpOpLevel(c, "write", "pin");
+  openModal("Publier une version : " + (f.name || slug || "projet"), `<div class="field">
+    <div class="callout">${ico("branch", 13)} <code>${esc(ownerRepoOf(f.git_url))}</code> <span class="muted">slug ${esc(slug)}</span></div>
+    <label>Version à publier (tag, branche ou commit)</label>
+    <input id="pv-ref" class="inp" value="${esc(defRef)}" placeholder="${esc(defRef || "réf liée au projet (défaut)")}" autocomplete="off" />
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-ghost btn-sm" type="button" id="pv-sim">${ico("eye", 13)} Simuler</button></div>
+    <div id="pv-plan" class="callout hidden" style="margin-top:8px"></div>
+    <p class="sub">Déposée dans <code>.versions/&lt;ref&gt;/</code> puis enregistrée auprès de lab. La version courante (HEAD) reste à la racine du projet.${wlvl === "none" ? " Publication autonome (sans PIN) pour ce dépôt." : wlvl === "forbid" ? " Publication interdite par la politique de ce dépôt." : ""}</p>
+    <div class="callout warn hidden" id="pv-err"></div>
+  </div>`, async () => {
+    const ref = el("pv-ref").value.trim();
+    const run = async (pin) => {
+      try {
+        const res = await App().SFTPPublishVersion(c.name, slug, ref, pin || "");
+        closeModal();
+        toast("Version « " + res.ref + " » publiée" + (res.registered ? " et enregistrée" : ""), "ok");
+        (onDone || (() => sftpRenderBody()))();
+      } catch (e) {
+        if (isLocked(e)) return handleLock();
+        const box = el("pv-err"); if (box) { box.textContent = cleanErr(e); box.classList.remove("hidden"); }
+        if (el("modal-ok")) el("modal-ok").disabled = false;
+      }
+    };
+    if (wlvl === "none") return run("");
+    closeModal();
+    return pinConfirm(`Publier la version « ${ref || defRef || "liée"} » du projet « ${slug} » sur « ${c.name} »`, (pin) => run(pin));
+  });
+  if (el("modal-ok")) { el("modal-ok").textContent = wlvl === "forbid" ? "Interdit" : "Publier"; if (wlvl === "forbid") el("modal-ok").disabled = true; }
+  const sim = el("pv-sim");
+  if (sim) sim.onclick = async () => {
+    const ref = el("pv-ref").value.trim();
+    const box = el("pv-plan"); box.classList.remove("hidden"); box.innerHTML = `<span class="muted">Simulation…</span>`;
+    try {
+      const res = await App().SFTPPlanVersion(c.name, slug, ref);
+      box.innerHTML = `Dossier <code>${esc(res.remote_dir)}</code> · <b>${res.deposited}</b> fichier(s)${res.is_current ? " · version courante (HEAD)" : ""} · commit <code>${esc((res.sha || "").slice(0, 12))}</code>`;
+    } catch (e) {
+      if (isLocked(e)) return handleLock();
+      box.innerHTML = `<span style="color:var(--danger,#c0392b)">${esc(cleanErr(e))}</span>`;
+    }
+  };
+}
 
 // sftpRenderDetail : page d'un dossier — en-tête (dépôt git lié, actions), puis l'explorateur unique
 // rooté sur CE dossier, avec suppression par ligne (PIN) et import/sync depuis l'en-tête.
@@ -448,17 +498,57 @@ async function renderSettingsSFTP() {
       <div class="conn-left">${connLogo("sftp")}
         <div class="conn-main"><div class="conn-id"><b>${esc(c.name)}</b> ${pill}</div>
           <div class="conn-meta">${meta}</div></div></div>
-      <div class="conn-acts"><button class="lnk" data-browse="${esc(c.name)}">Parcourir</button>${c.default ? "" : `<button class="lnk" data-default="${esc(c.name)}">Défaut</button>`}<button class="lnk" data-edit="${esc(c.name)}">Modifier</button><button class="icon-del" data-del="${esc(c.name)}" title="Supprimer « ${esc(c.name)} »" aria-label="Supprimer « ${esc(c.name)} »">${ICO_TRASH}</button></div></div>`;
+      <div class="conn-acts"><button class="lnk" data-browse="${esc(c.name)}">Parcourir</button>${c.default ? "" : `<button class="lnk" data-default="${esc(c.name)}">Défaut</button>`}${web ? `<button class="lnk" data-pin="${esc(c.name)}" title="Choisir ce qui exige votre PIN pour ce dépôt (publication, suppression)">PIN</button>` : ""}<button class="lnk" data-edit="${esc(c.name)}">Modifier</button><button class="icon-del" data-del="${esc(c.name)}" title="Supprimer « ${esc(c.name)} »" aria-label="Supprimer « ${esc(c.name)} »">${ICO_TRASH}</button></div></div>`;
   }).join("");
   box.onclick = (ev) => {
-    const br = ev.target.closest("[data-browse]"), df = ev.target.closest("[data-default]"), ed = ev.target.closest("[data-edit]"), dl = ev.target.closest("[data-del]");
-    const c = conns.find((x) => x.name === (br ? br.dataset.browse : df ? df.dataset.default : ed ? ed.dataset.edit : dl ? dl.dataset.del : ""));
+    const br = ev.target.closest("[data-browse]"), df = ev.target.closest("[data-default]"), pn = ev.target.closest("[data-pin]"), ed = ev.target.closest("[data-edit]"), dl = ev.target.closest("[data-del]");
+    const c = conns.find((x) => x.name === (br ? br.dataset.browse : df ? df.dataset.default : pn ? pn.dataset.pin : ed ? ed.dataset.edit : dl ? dl.dataset.del : ""));
     if (!c) return;
     if (br) { sftpUI.conn = c.name; sftpUI.view = "grid"; sftpUI.dir = null; return navTo("sftp"); }
     if (df) return App().SetDefaultSFTP(c.name).then(() => { toast("Défaut mis à jour", "ok"); renderSettingsSFTP(); }).catch((e) => toast(cleanErr(e), "err"));
+    if (pn) return sftpPINModal(c, renderSettingsSFTP);
     if (ed) return editSFTPModal(c, renderSettings);
     if (dl) return removeSFTPFlow(c, renderSettings);
   };
+}
+
+// sftpOpLevel : niveau courant d'une action WebDAV (dépôt/suppression) pour une connexion, défaut sinon.
+function sftpOpLevel(c, op, defv) {
+  const lv = (c.pin_policy || {})[op + "_level"];
+  return lv || defv;
+}
+
+// sftpPINModal : FENÊTRE uniquement — l'humain choisit ce qui exige son PIN pour un dépôt WebDAV. Même
+// langage que les droits cloud : par action, sans PIN | PIN requis | interdiction. Défaut : PIN partout
+// (publier met des fichiers en ligne). « Sans PIN » rend l'action autonome pour l'agent.
+function sftpPINModal(c, onDone) {
+  const seg = (id, cur) => `<div class="seg sm seg3" id="${id}">` +
+    [["none", "Sans PIN"], ["pin", "PIN requis"], ["forbid", "Interdiction"]]
+      .map(([v, lbl]) => `<button data-v="${v}"${cur === v ? ' class="on"' : ""}>${lbl}</button>`).join("") + `</div>`;
+  const w = sftpOpLevel(c, "write", "pin"), d = sftpOpLevel(c, "delete", "pin");
+  openModal("PIN du dépôt WebDAV : " + c.name, `<div class="field">
+    <label>Publication (dépôt de fichiers, mise à jour git, version de maquette)</label>${seg("sp-w", w)}
+    <label>Suppression distante</label>${seg("sp-d", d)}
+    <p class="sub">« Sans PIN » rend l'action autonome pour votre agent (dans une session déverrouillée). « Interdiction » la mure côté agent ; vous, en fenêtre, restez l'autorité. Par défaut, tout exige le PIN (publier met des fichiers en ligne).</p>
+    <div class="callout warn hidden" id="sp-warn">Avec « Sans PIN » en publication, votre agent pourra déposer et mettre à jour des maquettes EN LIGNE sans votre PIN.</div>
+  </div>`, async () => {
+    const pick = (id, def) => el(id).querySelector(".on")?.dataset.v || def;
+    try {
+      await App().SetSFTPPINPolicy(c.name, pick("sp-w", "pin"), pick("sp-d", "pin"));
+      closeModal();
+      toast("Politique PIN enregistrée", "ok");
+      (typeof onDone === "function" ? onDone : renderSettingsSFTP)();
+    } catch (e) {
+      toast(cleanErr(e), "err");
+    }
+  });
+  el("modal-ok").textContent = "Enregistrer";
+  const warn = () => { const on = el("sp-w").querySelector(".on")?.dataset.v === "none"; el("sp-warn").classList.toggle("hidden", !on); };
+  ["sp-w", "sp-d"].forEach((id) => {
+    const s = el(id);
+    s.querySelectorAll("button").forEach((b) => (b.onclick = () => { s.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); warn(); }));
+  });
+  warn();
 }
 
 function removeSFTPFlow(c, onDone) {

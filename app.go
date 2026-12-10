@@ -28,7 +28,7 @@ func (a *App) FocusWindow() {
 // domReady est appelé par Wails quand le DOM est prêt : on (ré)active la fenêtre pour que la
 // saisie du PIN soit immédiate, sans clic préalable (hook standard Wails).
 func (a *App) domReady(ctx context.Context) {
-	wailsrt.WindowShow(ctx)
+	a.presentInitial() // 1.22.13 : montre la fenêtre, ou reste en tiroir si résident + « démarrer en tiroir »
 	go setWindowIcon() // Windows : pose l'icone de fenetre (barre de titre + taches), que Wails n'applique pas ; no-op ailleurs
 	// Glisser-déposer de fichiers (CORPUS, v1.11) : Wails fournit les CHEMINS ABSOLUS des fichiers
 	// déposés. On les relaie au frontend, qui décide (vue CORPUS active) de les envoyer au cloud, dans
@@ -59,7 +59,8 @@ type App struct {
 	initErr   error // non nil si le noyau n'a pas pu s'initialiser
 	prompter  *guiPrompter
 	daemonSrv *ipc.Server
-	closing   atomic.Bool // vrai pendant la séquence « sauvegarde avant fermeture » (beforeClose)
+	closing   atomic.Bool     // vrai pendant la séquence « sauvegarde avant fermeture » (beforeClose)
+	tray      *trayController // utilitaire résident (zone de notification, 1.22.13) ; nil si désactivé
 }
 
 // NewApp construit l'app GUI (le noyau est chargé au démarrage).
@@ -103,11 +104,28 @@ func (a *App) startup(ctx context.Context) {
 			wailsrt.EventsEmit(a.ctx, "git:changed", nil)
 		}
 	})
+	// Relais du changement d'état de session (1.22.13) : vers l'UI (événement Wails) ET vers le picto
+	// résident (grisé/allumé). Couvre tous les chemins de (dé)verrouillage, auto-verrou compris.
+	a.svc.SetLockChanged(func(unlocked bool) {
+		if a.ctx != nil {
+			wailsrt.EventsEmit(a.ctx, "session:lock-changed", unlocked)
+		}
+		if a.tray != nil {
+			a.tray.setUnlocked(unlocked)
+		}
+	})
 	// Cette fenêtre est aussi le DÉMON résident : elle sert les commandes CLI et détient
 	// la session. La modale PIN surgit ici quand une opération l'exige.
 	a.prompter = newGUIPrompter(ctx)
 	a.startDaemon()
 	go a.backupScheduler() // sauvegarde automatique de fond (v1.18.2), incrémentale, non perturbante
+
+	// Picto résident (zone de notification, 1.22.13) : démarré sauf s'il est explicitement désactivé.
+	// S'insère dans la boucle Wails (RunWithExternalLoop) ; non bloquant.
+	if !a.svc.TrayPrefs().Disabled {
+		a.tray = newTray(a)
+		a.tray.run()
+	}
 }
 
 // startDaemon démarre le serveur IPC, sauf si un démon tourne déjà (autre fenêtre ouverte).

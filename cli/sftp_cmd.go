@@ -32,6 +32,47 @@ func renderSFTPReport(cmd *cobra.Command, rep *core.SFTPDepositReport) {
 	}
 }
 
+// sftpShort renvoie le SHA court (12) d'un SHA complet.
+func sftpShort(sha string) string {
+	if len(sha) >= 12 {
+		return sha[:12]
+	}
+	return sha
+}
+
+// orDash : valeur, ou « — » si vide.
+func orDash(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "—"
+	}
+	return s
+}
+
+// renderVersionResult affiche le bilan d'une publication (ou simulation) de version de maquette.
+func renderVersionResult(cmd *cobra.Command, res *core.SFTPVersionResult) {
+	w := cmd.OutOrStdout()
+	mode := "PUBLIÉ"
+	if res.DryRun {
+		mode = "PLAN (simulation, rien n'est écrit)"
+	}
+	fmt.Fprintf(w, "%s — version « %s » du projet « %s » sur %s\n", mode, res.Ref, res.Slug, res.Conn)
+	fmt.Fprintf(w, "  réf source : %s  (commit %s)\n", res.SourceRef, sftpShort(res.SHA))
+	fmt.Fprintf(w, "  dépôt distant : %s  (%d fichier(s))\n", res.RemoteDir, res.Deposited)
+	if res.IsCurrent {
+		fmt.Fprintln(w, "  version courante (HEAD)")
+	}
+	if !res.DryRun {
+		reg := "NON"
+		if res.Registered {
+			reg = "oui"
+		}
+		fmt.Fprintf(w, "  enregistrée auprès de lab : %s\n", reg)
+	}
+	if res.Note != "" {
+		fmt.Fprintf(w, "  note : %s\n", res.Note)
+	}
+}
+
 // cmdSFTP : dépôts SFTP — serveurs de PUBLICATION de fichiers (maquettes HTML autonomes, fichiers d'un
 // spoke). SFTP seul (jamais de FTP en clair). Parcourir = lecture ; déposer = écriture → PIN TOUJOURS
 // (publication en ligne). La source d'un dépôt : des fichiers physiques, ou l'arbre d'un dépôt git.
@@ -341,6 +382,66 @@ func cmdSFTP() *cobra.Command {
 	}
 	addSourceFlags(deposit, &dpConn, &dpFiles, &dpGit, &dpRef, &dpOn, &dpLink)
 
-	c.AddCommand(add, list, mapping, links, remove, def, ls, plan, deposit)
+	// --- version (publier une version de maquette : dépôt .versions/<ref> + enregistrement lab) ---
+	var verConn, verRef string
+	var verDry bool
+	version := &cobra.Command{
+		Use:   "version <slug>",
+		Short: "Publie une version de maquette (dépose .versions/<ref> + enregistre auprès de lab). --dry-run pour simuler.",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if verDry {
+				res, err := svc.SFTPPlanVersion(verConn, args[0], verRef)
+				if err != nil {
+					return err
+				}
+				return emit(cmd, res, func() { renderVersionResult(cmd, res) })
+			}
+			res, err := svc.SFTPPublishVersion(verConn, args[0], verRef)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, res, func() { renderVersionResult(cmd, res) })
+		},
+	}
+	version.Flags().StringVar(&verConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+	version.Flags().StringVar(&verRef, "ref", "", "réf à publier : tag/branche/commit (défaut : la réf liée au projet)")
+	version.Flags().BoolVar(&verDry, "dry-run", false, "simuler : résout la réf et le chemin, rien n'est écrit ni enregistré")
+
+	// --- versions (index des versions connues de lab) ---
+	var vxConn string
+	versions := &cobra.Command{
+		Use:   "versions <slug>",
+		Short: "Liste les versions connues de lab pour un projet (réconciliation)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			idx, err := svc.SFTPVersions(vxConn, args[0])
+			if err != nil {
+				return err
+			}
+			return emit(cmd, idx, func() {
+				w := cmd.OutOrStdout()
+				fmt.Fprintf(w, "Projet « %s » — version courante : %s\n", idx.Slug, orDash(idx.CurrentRef))
+				if len(idx.Versions) == 0 {
+					fmt.Fprintln(w, "  (aucune version enregistrée)")
+					return
+				}
+				for _, v := range idx.Versions {
+					cur := ""
+					if v.IsCurrent {
+						cur = "  (courante)"
+					}
+					lbl := ""
+					if v.Label != "" {
+						lbl = "  — " + v.Label
+					}
+					fmt.Fprintf(w, "  %-14s %s%s%s\n", v.Ref, v.CommittedAt, lbl, cur)
+				}
+			})
+		},
+	}
+	versions.Flags().StringVar(&vxConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+
+	c.AddCommand(add, list, mapping, links, remove, def, ls, plan, deposit, version, versions)
 	return c
 }

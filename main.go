@@ -51,11 +51,17 @@ func main() {
 	releaseOwnConsole()
 	app := NewApp()
 	err := wails.Run(&options.App{
-		Title:     "SituLab",
-		Width:     1360,
-		Height:    920,
-		MinWidth:  1024,
-		MinHeight: 680,
+		Title:  "SituLab",
+		Width:  1360,
+		Height: 920,
+		// Utilitaire résident (1.22.13) : barre de titre MAISON (frameless) pour que la MÊME fenêtre
+		// morphe entre le popover « mini » (collé au picto) et la vue « plein ». MinWidth/MinHeight
+		// descendent à la taille du popover (sinon WindowSetSize(mini) serait bridé). Démarrage CACHÉ :
+		// la présentation (fenêtre ou tiroir) est décidée par presentInitial à domReady.
+		Frameless:   true,
+		StartHidden: true,
+		MinWidth:    360,
+		MinHeight:   480,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},

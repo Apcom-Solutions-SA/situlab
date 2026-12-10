@@ -135,6 +135,46 @@ func (a *App) SFTPUpdateFromGit(conn, remoteDir, onExist, pin string) (*core.SFT
 	return rep, err
 }
 
+// SetSFTPPINPolicy règle, par connexion WebDAV, l'exigence de PIN par action (dépôt / suppression).
+// Niveaux : "none" (sans PIN, autonome), "pin" (PIN requis), "forbid" (interdit à l'agent), "" (défaut).
+// FENÊTRE UNIQUEMENT : l'humain décide ce qui exige un PIN. Re-signe la politique de sécurité.
+func (a *App) SetSFTPPINPolicy(name, writeLevel, deleteLevel string) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	return a.svc.SetSFTPPINPolicy(name, config.SFTPOpLevel(writeLevel), config.SFTPOpLevel(deleteLevel))
+}
+
+// SFTPPlanVersion simule la publication d'une version de maquette (résout la réf, calcule le <ref> et le
+// chemin, simule le dépôt — rien n'est écrit, aucun enregistrement). Prévisualisation.
+func (a *App) SFTPPlanVersion(conn, slug, ref string) (*core.SFTPVersionResult, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.SFTPPlanVersion(conn, slug, ref)
+}
+
+// SFTPPublishVersion dépose l'arborescence d'une version dans .versions/<ref>/ puis l'enregistre auprès
+// de lab (écriture → politique PIN de la connexion). FENÊTRE.
+func (a *App) SFTPPublishVersion(conn, slug, ref, pin string) (*core.SFTPVersionResult, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	res, err := a.svc.SFTPPublishVersion(conn, slug, ref, pin)
+	if err == nil {
+		a.afterWrite()
+	}
+	return res, err
+}
+
+// SFTPVersions interroge lab pour l'index des versions d'un projet (réconciliation). Lecture seule.
+func (a *App) SFTPVersions(conn, slug string) (*core.SFTPVersionIndex, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.SFTPVersions(conn, slug)
+}
+
 // SFTPGitMapping renvoie, pour une connexion de dépôt, la liste des dossiers accessibles et leur dépôt
 // git lié (source de vérité = le serveur, ex. lab.apcom ; croisé avec les instances git connues). Lecture
 // seule : alimente l'affichage « par dossier » et la mise à jour git par dossier. FENÊTRE.

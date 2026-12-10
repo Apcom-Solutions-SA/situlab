@@ -1185,6 +1185,21 @@ ul.cmts code { color: var(--accent); margin-right: 6px; font-family: var(--font-
 .gp-remote-vitrine .gp-remote-h { color: var(--vitrine); }
 .gp-remote-vitrine .gp-remote-h .pg2-ico { fill: currentColor; stroke: none; }
 
+/* --- Coordonnées de dépôt (1.22.14) : chemin local et URL distantes, copiables. --- */
+.gp-coords { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 8px; }
+.gp-sec.gp-coords { padding: 10px 14px; }
+.gp-coord { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gp-coord-lbl { flex: 0 0 auto; font-size: var(--fs-xs); color: var(--text-soft); min-width: 92px; }
+.gp-coord-val { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: var(--fs-xs);
+  color: var(--text); background: var(--bg-elevated, var(--bg-surface)); border: 1px solid var(--border);
+  border-radius: var(--r-sm); padding: 3px 8px; }
+.gp-copy { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm); background: transparent; color: var(--text-soft);
+  cursor: pointer; transition: color .12s ease, border-color .12s ease, background .12s ease; }
+.gp-copy:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-weak, transparent); }
+.gp-copy .ico { width: 13px; height: 13px; }
+
 /* --- Accueil « classeurs » (1.9.8) : grille légère, zéro réseau au rendu. Même langage que .pboard. --- */
 .view-sub { font-size: var(--fs-sm); color: var(--text-soft); margin-top: var(--sp-1); }
 .classeur-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--sp-4); align-items: start; }
@@ -3095,3 +3110,155 @@ button.cst-core.cst-nav:hover { filter: brightness(1.08); box-shadow: 0 0 0 2px 
 .sftp-prog .sp-counts { margin-top: 3px; font-size: 11.5px; }
 @keyframes sp-spin { to { transform: rotate(360deg); } }
 @keyframes sp-indet { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+
+/* ==================================================================================================
+   Utilitaire RÉSIDENT (1.22.13) — barre de titre MAISON (frameless) + mini-vue popover.
+   La fenêtre n'a plus de cadre OS : #titlebar porte le déplacement (--wails-draggable) et les boutons
+   de fenêtre. La MÊME fenêtre morphe entre « plein » et « mini » (classe body.mini).
+   ================================================================================================== */
+:root { --titlebar-h: 34px; }
+
+/* Fenêtre sans cadre : body en colonne, barre de titre en tête, le reste prend le reliquat. On
+   neutralise les hauteurs 100vh de .app/.onboarding (deviennent des zones flexibles). */
+body { display: flex; flex-direction: column; overflow: hidden; }
+#app, .onboarding { flex: 1 1 auto; min-height: 0; height: auto; }
+
+#titlebar {
+  flex: 0 0 var(--titlebar-h); height: var(--titlebar-h);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 6px 0 10px; background: var(--bg-surface);
+  border-bottom: 1px solid var(--border); user-select: none; z-index: 40;
+}
+.tb-drag { --wails-draggable: drag; display: flex; align-items: center; gap: 8px; flex: 1 1 auto; height: 100%; }
+.tb-logo { width: 18px; height: 18px; border-radius: 4px; }
+.tb-title { font-weight: 700; font-size: 12.5px; letter-spacing: -.2px; color: var(--text); }
+/* Contrôle verrouiller/déverrouiller : volontairement un BOUTON D'ACTION, pas un badge de statut (il ne
+   doit pas se confondre avec les pastilles de connexion Git/Cloud/WebDAV). Forme rectangulaire, teinte
+   accent (jamais le vert/orange/rouge des statuts), micro-label en capitales = l'action, remplissage au
+   survol. Cliquable quand déverrouillé ; inerte et discret quand verrouillé. */
+.tb-lock { --wails-draggable: no-drag; display: inline-flex; align-items: center; gap: 5px; height: 22px;
+  padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: transparent;
+  color: var(--text-faint); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+  cursor: default; transition: background .14s, color .14s, border-color .14s; }
+.tb-lock svg { width: 13px; height: 13px; flex: 0 0 auto; }
+.tb-lock.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); cursor: pointer; }
+.tb-lock.on:hover { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.tb-lock:disabled { opacity: .85; }
+.tb-btns { --wails-draggable: no-drag; display: flex; align-items: center; gap: 1px; }
+.tb-btn { --wails-draggable: no-drag; width: 34px; height: 26px; display: inline-flex; align-items: center;
+  justify-content: center; border: 0; background: transparent; color: var(--text-soft); border-radius: 6px; cursor: pointer; }
+.tb-btn:hover { background: var(--bg-raised); color: var(--text); }
+.tb-dock:hover { background: var(--danger-soft); color: var(--danger); }
+.tb-expand { display: none; }           /* « Agrandir » : seulement en mode mini */
+body.mini .tb-expand { display: inline-flex; }
+
+/* Mode mini : masque app/onboarding, montre le popover. */
+#mini { display: none; }
+body.mini #app, body.mini .onboarding, body.mini #git-banner, body.mini .ro-banner { display: none !important; }
+body.mini #mini { display: flex; flex: 1 1 auto; min-height: 0; }
+
+/* La mini-vue : popover compact. */
+#mini {
+  flex-direction: column; gap: 12px; padding: 14px; overflow-y: auto;
+  background: radial-gradient(130% 90% at 50% 0%, var(--bg-raised) 0%, var(--bg-canvas) 70%);
+}
+@keyframes miniIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+body.mini #mini { animation: miniIn .17s cubic-bezier(.2, .8, .2, 1); transform-origin: 100% 100%; }
+.mini-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-lg);
+  padding: 14px; box-shadow: var(--shadow-sm); }
+.mini-pinttl { font-size: 13px; font-weight: 600; margin: 0 0 4px; }
+.mini-sub { font-size: 11.5px; color: var(--text-faint); margin: 0 0 12px; line-height: 1.5; }
+.mini-pin { display: flex; justify-content: center; }
+/* Saisie du PIN dans le popover : codeInput écrase la classe du conteneur par .code-input ; on en donne
+   une version compacte qui TIENT dans la largeur de l'utilitaire (cases plus petites, centrées, pas de
+   zoom au focus qui débordait la carte). */
+body.mini .code-input { gap: 7px; justify-content: center; flex-wrap: nowrap; margin: 4px 0; }
+body.mini .code-box { width: 40px; height: 48px; font-size: 1.3rem; }
+body.mini .code-box:focus { transform: none; }
+
+/* Tableau de bord des connexions : réutilise les pastilles .hpill de l'app. */
+.mini-conn { display: flex; flex-wrap: wrap; gap: 6px; }
+.mini-conn-load { font-size: 11.5px; color: var(--text-faint); }
+
+/* Section (titre discret + contenu). */
+.mini-sec { display: flex; flex-direction: column; gap: 6px; }
+.mini-sec-h { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text-faint); }
+
+/* Onglets de dépôts ouverts (raccourci « agrandir sur ce dépôt »). */
+.mini-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.mini-tab { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--bg-surface); color: var(--text); cursor: pointer; font-size: 12px; }
+.mini-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+.mini-tab:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Petites cartes nav (Dépôt git / Dépôt WebDAV / Backup) — tuiles verticales compactes. */
+.mini-nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mini-card2 { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px;
+  border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-surface); color: var(--text);
+  cursor: pointer; --hue: var(--accent); font-size: 11px; font-weight: 600; text-align: center; line-height: 1.15; }
+.mini-card2 .mc-ico { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 9px; background: var(--bg-raised); color: var(--hue); flex: 0 0 auto; }
+.mini-card2:hover { border-color: var(--hue); box-shadow: 0 0 0 1px var(--hue); }
+
+/* Module « dire bonjour » DANS l'utilitaire (classe body.mini-hello posée le temps de la modale).
+   Principe : AUCUN plafond de hauteur → aucun scroll (ni externe ni emboîté) ; c'est le popover qui
+   grandit pour épouser exactement le contenu (ResizeObserver côté 19-tray.js), borné à l'écran. */
+body.mini-hello #modal .modal-card { width: auto; max-width: calc(100vw - 24px); max-height: none; }
+body.mini-hello #modal-body { overflow: visible; }
+body.mini-hello .hello-grid { max-height: none; overflow: visible; }
+body.mini-hello .hello-gridwrap::after { display: none; } /* dégradé « plus bas » inutile sans scroll */
+body.mini-hello .hello-eyebrow { font-size: 10px; }
+body.mini-hello .hello-q { font-size: 13px; margin: 6px 0 8px; }
+body.mini-hello .hello-modes { gap: 7px; }
+body.mini-hello .hello-mode { padding: 9px 10px; }
+body.mini-hello .hello-mode .hm-txt small { font-size: 10.5px; }
+
+/* Rangée de mini-pictos (KERNEL / Spokes / CORPUS / Réglages). */
+.mini-icons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.mini-ico { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 4px; border: 1px solid var(--border);
+  border-radius: var(--r-md); background: var(--bg-surface); color: var(--text-soft); cursor: pointer; --hue: var(--accent); }
+.mini-ico .mi-ic { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 9px; background: var(--bg-raised); color: var(--hue); }
+.mini-ico .mi-l { font-size: 10px; font-weight: 600; }
+.mini-ico:hover { border-color: var(--hue); color: var(--text); }
+
+/* Agent IA : BOUTON d'action futuriste (dégradé néon bleu→violet, reflet qui balaie, halo au survol).
+   Ouvre la modale « dire bonjour » (dont le visuel, lui, reste standard). */
+.mini-agent { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
+  gap: 8px; width: 100%; padding: 12px; border: 1px solid rgba(56, 232, 255, .55); border-radius: var(--r-md);
+  background: linear-gradient(120deg, #0b2a4a 0%, #123a74 42%, #3a1f6e 100%); color: #eaf6ff; font-weight: 700;
+  font-size: 12.5px; letter-spacing: .2px; cursor: pointer; transition: box-shadow .18s, transform .08s;
+  box-shadow: 0 0 0 1px rgba(56, 232, 255, .14), 0 8px 22px -10px rgba(56, 232, 255, .6); }
+.mini-agent svg { color: #7af0ff; }
+.mini-agent::before { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 45%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(122, 240, 255, .35), transparent); transform: skewX(-18deg);
+  animation: agentSheen 3.6s ease-in-out infinite; }
+@keyframes agentSheen { 0% { left: -60%; } 55% { left: 120%; } 100% { left: 120%; } }
+.mini-agent:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(56, 232, 255, .4), 0 10px 26px -8px rgba(124, 92, 255, .7); }
+.mini-agent:active { transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) { .mini-agent::before { display: none; } }
+
+/* Pied de la mini-vue : version courante + statut « Actions à jour ». Collé TOUT EN BAS du popover
+   (margin-top:auto pousse le footer au fond, quelle que soit la hauteur du contenu). */
+.mini-foot2 { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mini-ver { font-size: 10.5px; color: var(--text-faint); letter-spacing: .2px; }
+.mini-status { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; }
+.mini-status svg { width: 12px; height: 12px; }
+.mini-status.ok { color: var(--ok); }
+
+/* Carte d'INVITATION quand des actions requises bloquantes restent : la mini invite seulement — elle ne
+   fait rien ici — et ouvre la mise en route dans la grande fenêtre. */
+.mini-alert { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent);
+  border-radius: var(--r-lg); padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.mini-alert-ey { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .5px; color: var(--warn); }
+.mini-alert-ey svg { width: 12px; height: 12px; }
+.mini-alert-t { font-size: 14px; font-weight: 700; color: var(--text); }
+.mini-alert-d { font-size: 11.5px; color: var(--text-soft); line-height: 1.5; margin: 0; }
+.mini-resolve { margin-top: 4px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  width: 100%; padding: 10px; border: none; border-radius: var(--r-md); background: var(--warn); color: #1a1205;
+  font-weight: 700; font-size: 12px; cursor: pointer; }
+.mini-resolve:hover { filter: brightness(1.06); }
+.mini-resolve svg { width: 13px; height: 13px; }
+.mini-err { margin-top: 8px; }

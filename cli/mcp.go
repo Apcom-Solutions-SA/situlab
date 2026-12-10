@@ -586,9 +586,19 @@ func mcpTools() []mcpTool {
 			func(a map[string]any) (any, error) {
 				return svc.SFTPPlan(argStr(a, "conn"), argStr(a, "remote_dir"), argStr(a, "source"), argStr(a, "path"), argStr(a, "ref"), argStr(a, "on_exist"))
 			}},
-		{"sftp_deposit", "DÉPOSE des fichiers sur le serveur (publication en ligne). PIN TOUJOURS requis dans la fenêtre : tu prépares, l'humain débloque. Ne supprime JAMAIS les fichiers distants absents de la source. source=files|git, ref, on_exist comme sftp_plan. Lance d'abord sftp_plan pour montrer l'effet.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "remote_dir": strProp("dossier distant de destination"), "source": strProp("files | git"), "path": strProp("dossier local, dépôt git local ou URL"), "ref": strProp("ref git (défaut HEAD)"), "on_exist": strProp("newer | overwrite | skip")}, "remote_dir", "source", "path"),
+		{"sftp_deposit", "DÉPOSE des fichiers sur le serveur (publication en ligne). Le PIN dépend de la POLITIQUE du dépôt (Réglages ▸ Connexions WebDAV) : « sans PIN » = tu publies en autonomie ; « PIN » = tu prépares, l'humain débloque ; « interdit » = refusé. Ne supprime JAMAIS les fichiers distants absents de la source. source=files|git, ref, on_exist comme sftp_plan. Lance d'abord sftp_plan pour montrer l'effet.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "remote_dir": strProp("dossier distant de destination"), "source": strProp("files | git"), "path": strProp("dossier local, dépôt git local ou URL"), "ref": strProp("ref git (défaut HEAD)"), "on_exist": strProp("newer | overwrite | skip")}, "remote_dir", "source", "path"),
 			func(a map[string]any) (any, error) {
 				return svc.SFTPDeposit(argStr(a, "conn"), argStr(a, "remote_dir"), argStr(a, "source"), argStr(a, "path"), argStr(a, "ref"), argStr(a, "on_exist"))
+			}},
+		{"sftp_versions", "Liste les VERSIONS de maquette connues de lab pour un projet (slug) : ref, libellé, date, et la version courante. Lecture (réconciliation).", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet (lab.apcom)")}, "slug"),
+			func(a map[string]any) (any, error) { return svc.SFTPVersions(argStr(a, "conn"), argStr(a, "slug")) }},
+		{"sftp_plan_version", "SIMULE la publication d'une version de maquette (dry-run) : résout la réf (tag/commit), calcule le <ref> et le dossier .versions/<ref>, SANS rien écrire ni enregistrer. slug = projet ; ref = tag/branche/commit (défaut : la réf liée au projet).", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet (lab.apcom)"), "ref": strProp("tag/branche/commit (défaut : réf liée)")}, "slug"),
+			func(a map[string]any) (any, error) {
+				return svc.SFTPPlanVersion(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "ref"))
+			}},
+		{"sftp_publish_version", "PUBLIE une version de maquette : dépose l'arborescence du commit dans .versions/<ref>/ puis l'enregistre auprès de lab. Le PIN dépend de la POLITIQUE du dépôt (comme sftp_deposit). Lance d'abord sftp_plan_version. slug = projet ; ref = tag/branche/commit (défaut : la réf liée).", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet (lab.apcom)"), "ref": strProp("tag/branche/commit (défaut : réf liée)")}, "slug"),
+			func(a map[string]any) (any, error) {
+				return svc.SFTPPublishVersion(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "ref"))
 			}},
 
 		// --- Sauvegardes git → cloud (v1.10) ---

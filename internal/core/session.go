@@ -117,6 +117,20 @@ func (s *Service) vaultResidual() int {
 	return n
 }
 
+// SetLockChanged enregistre le relais « l'état de la session a changé » (déverrouillée/verrouillée).
+// Posé une fois au démarrage, avant tout geste. L'App le câble sur un événement Wails
+// « session:lock-changed » et sur l'icône résidente (1.22.13).
+func (s *Service) SetLockChanged(fn func(unlocked bool)) { s.lockChg = fn }
+
+// fireLockChanged notifie un changement d'état de session (best-effort, nil-safe). Lancé dans une
+// goroutine : les appelants tiennent souvent s.mu et le relais émet un événement Wails / touche l'icône —
+// on ne veut NI bloquer le cœur NI risquer une réentrance sur s.mu.
+func (s *Service) fireLockChanged(unlocked bool) {
+	if cb := s.lockChg; cb != nil {
+		go cb(unlocked)
+	}
+}
+
 // Lock referme la session et efface la DEK en mémoire.
 func (s *Service) Lock() {
 	s.mu.Lock()
@@ -124,8 +138,11 @@ func (s *Service) Lock() {
 	s.mu.Unlock()
 }
 
-// clearSessionLocked zéroise la DEK et arrête la minuterie (l'appelant tient s.mu).
+// clearSessionLocked zéroise la DEK et arrête la minuterie (l'appelant tient s.mu). Si une session
+// était effectivement ouverte, notifie le passage à l'état VERROUILLÉ (transition uniquement — appelé
+// aussi à vide par Lock()/Purge, sans fausse notification dans ce cas).
 func (s *Service) clearSessionLocked() {
+	wasUnlocked := len(s.sessDEK) > 0
 	if s.lockTimer != nil {
 		s.lockTimer.Stop()
 		s.lockTimer = nil
@@ -133,6 +150,9 @@ func (s *Service) clearSessionLocked() {
 	zero(s.sessDEK)
 	s.sessDEK = nil
 	s.sessUntil = time.Time{}
+	if wasUnlocked {
+		s.fireLockChanged(false)
+	}
 }
 
 // Unlocked indique si une session de lecture est active (non expirée).
@@ -158,6 +178,7 @@ func (s *Service) openSession(dek []byte) {
 	}
 	s.lockTimer = time.AfterFunc(ttl, s.lockIfExpired)
 	s.mu.Unlock()
+	s.fireLockChanged(true) // session ouverte : picto allumé, événement UI
 }
 
 // lockIfExpired est appelée par la minuterie : efface la DEK si le TTL est écoulé, sinon

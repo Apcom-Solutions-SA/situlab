@@ -9,6 +9,26 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- Barre de titre MAISON (1.22.13) : la fenêtre est sans cadre (utilitaire résident de la zone de
+       notification). Zone de déplacement (--wails-draggable), état de session, et boutons de fenêtre
+       (agrandir en mode mini / réduire / mettre en tiroir). Visible dans tous les états, masquée par le
+       splash d'ouverture. -->
+  <div id="titlebar">
+    <div class="tb-drag">
+      <img class="tb-logo" src="logo.svg" alt="" />
+      <span class="tb-title">SituLab</span>
+      <button type="button" class="tb-lock" id="tb-lock" aria-live="polite"></button>
+    </div>
+    <div class="tb-btns">
+      <button type="button" class="tb-btn tb-expand" id="tb-expand" title="Agrandir" aria-label="Agrandir la fenêtre">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 20h5v-5M20 9V4h-5M4 15v5h5"/></svg>
+      </button>
+      <button type="button" class="tb-btn tb-dock" id="tb-dock" title="Mettre en tiroir" aria-label="Mettre en tiroir">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/><path d="M5 20h14"/></svg>
+      </button>
+    </div>
+  </div>
+
   <!-- Splash d'ouverture (motif terminal) -->
   <section id="boot" class="boot" aria-hidden="true">
     <div class="boot-inner">
@@ -179,6 +199,10 @@
     </div>
   </div>
 
+  <!-- Mini-vue (1.22.13) : popover compact collé au picto — déverrouillage PIN puis mini tableau de
+       bord, avec « Agrandir » vers la fenêtre complète. Rempli par app/19-tray.js. -->
+  <section id="mini" aria-label="SituLab — aperçu rapide"></section>
+
   <!-- Modale générique -->
   <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-card">
@@ -217,5 +241,6 @@
   <script src="app/16-corpus-map.js"></script>
   <script src="app/17-explorer.js"></script>
   <script src="app/18-sftp.js"></script>
+  <script src="app/19-tray.js"></script>
 </body>
 </html>

@@ -2,6 +2,37 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.14] — 2026-12-10
+
+Cycle **1.22**. SituLab suit les **versions de maquette** d'un projet git-lié : chaque version publiée est déposée dans un sous-dossier caché du dépôt WebDAV (`.versions/<ref>/`) puis enregistrée auprès de lab.apcom, qui en gère l'affichage et la bascule. La vue git montre désormais les **chemins et URL** des dépôts, copiables. Et chaque dépôt WebDAV porte sa propre **politique PIN** : l'utilisateur décide ce qui exige un PIN.
+
+### Ajouté
+
+- **Versions de maquette (WebDAV, lab.apcom).** Pour une version publiée d'un projet git-lié, SituLab dépose l'arborescence du commit dans `<projet>/.versions/<ref>/` (le `<ref>` est le SHA court sur 12, ou le nom du tag normalisé) puis l'enregistre auprès de lab (`POST /api/espace/version`, idempotent sur le couple projet + réf). La réconciliation lit l'index des versions connues. Surface complète : fenêtre, CLI `situlab sftp version` et `situlab sftp versions`, agent IA (`sftp_publish_version`, `sftp_plan_version`, `sftp_versions`).
+- **Politique PIN par dépôt WebDAV.** Comme pour git et cloud, chaque connexion WebDAV choisit, par action (publication, suppression), le niveau sans PIN, PIN requis ou interdiction. Le défaut reste le PIN partout (publier met des fichiers en ligne) ; l'utilisateur peut passer la publication en autonomie pour son agent. La politique est signée (intégrité) et se règle dans la fenêtre, via le lien PIN des connexions WebDAV.
+- **Chemins et URL des dépôts dans la vue git.** Le panneau git affiche, par colonne, le chemin du clone local (onglet Local) et les URL du dépôt (page et clone, onglets Atelier et Vitrine), chacun avec un bouton copier.
+
+### Modifié
+
+- **Dépôt WebDAV : le PIN suit la politique.** Le dépôt de fichiers et la mise à jour depuis git n'exigent plus systématiquement le PIN : ils suivent la politique de la connexion (défaut inchangé : PIN requis).
+
+## [1.22.13] — 2026-12-10
+
+Cycle **1.22** : SituLab devient un **utilitaire résident** de la zone de notification (barre système Windows, barre de menus macOS, zone de notification Linux). Son picto reste à portée : grisé quand la session est verrouillée, allumé et scintillant quand elle est ouverte. Un clic ouvre un petit popover pour saisir le PIN, puis un **mini tableau de bord** ; de là on agrandit vers la fenêtre complète, ou on replie l'outil dans la zone de notification plutôt que dans la barre des tâches. Plus de raccourci à lancer : SituLab est présent en permanence.
+
+### Ajouté
+
+- **Picto résident, trois systèmes.** SituLab s'installe dans la zone de notification et pilote son picto selon l'état de session : grisé quand c'est verrouillé, allumé quand c'est ouvert, avec un léger scintillement pour signaler la session active. Clic gauche sur le picto pour ouvrir l'utilitaire, menu au clic droit (ouvrir la fenêtre, déverrouiller, quitter).
+- **Popover de déverrouillage.** Le clic sur le picto grisé ouvre une petite fenêtre collée en bas à droite, au-dessus du picto, pour saisir le PIN. Le PIN ne quitte jamais la fenêtre locale. Une fois ouvert, on enchaîne sur le mini tableau de bord sans passer par la grande fenêtre.
+- **Mini tableau de bord.** Les statuts de connexion Git, Cloud et WebDAV ; les raccourcis vers les dépôts ouverts (un clic agrandit directement sur le dépôt) ; des cartes Dépôt git, Dépôt WebDAV et Backup ; des pictos KERNEL, Spokes, CORPUS et Réglages ; un bouton Agent IA qui ouvre « Dire bonjour à mon agent » dans l'utilitaire même, sans agrandir. Un pied de page affiche la version courante et le statut « Actions à jour ».
+- **Invitation quand des actions requises restent.** Si la mise en route n'est pas terminée, le mini tableau de bord invite à finir dans la fenêtre complète et ouvre la vue des actions d'un clic. Il n'exécute jamais ces actions lui-même.
+- **Barre de titre maison.** La fenêtre passe sans cadre système : elle porte son logo, son titre, le contrôle verrouiller/déverrouiller, un bouton Agrandir (en mode mini) et une mise en tiroir qui replie l'outil dans la zone de notification au lieu de la barre des tâches.
+- **Préférences de l'utilitaire.** Lancement à l'ouverture de session, démarrage replié en tiroir, scintillement du picto et désactivation complète du picto, avec l'enregistrement du démarrage automatique par système (registre Windows, LaunchAgent macOS, autostart XDG Linux).
+
+### Modifié
+
+- **Une seule fenêtre, deux formes.** La même fenêtre prend le visage « mini » (popover compact) ou « complète » (la fenêtre d'avant), et se replie en tiroir ; son placement est calé au pixel en bas à droite de la zone de travail, mise à l'échelle comprise.
+
 ## [1.22.12] — 2026-12-06
 
 Cycle **1.22** : SituLab publie et gère des **dépôts de fichiers en ligne** (WebDAV sur HTTPS/443, VPN-friendly, aucun port à ouvrir), reliés ou non à un dépôt git, sur les trois accès — fenêtre, CLI `situlab sftp`, agent IA (MCP `sftp_*`). On y dépose des arborescences (une maquette HTML autonome, un dossier d'assets, ou l'arbre d'un dépôt git, dépôts privés compris) et on les tient à jour. La vue dédiée est **orientée métier** : une carte par dossier-projet lab.apcom, et la boucle **git ↔ dépôt en ligne** se parcourt dans les deux sens.

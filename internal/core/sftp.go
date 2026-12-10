@@ -573,7 +573,7 @@ func (s *Service) SFTPPlan(name, remoteDir string, src SFTPSource, onExist strin
 // SFTPDeposit DÉPOSE réellement les fichiers (écriture → PIN de l'humain, publication en ligne). Ne
 // supprime JAMAIS les fichiers distants absents de la source (jamais de dépôt destructif).
 func (s *Service) SFTPDeposit(name, remoteDir string, src SFTPSource, onExist, pin string) (*SFTPDepositReport, error) {
-	if err := s.authorizeSFTPDeposit(pin); err != nil {
+	if err := s.authorizeSFTPAction(name, config.SFTPWrite, pin); err != nil {
 		return nil, err
 	}
 	rep, err := s.sftpDeposit(name, remoteDir, src, onExist, false)
@@ -600,13 +600,36 @@ func (s *Service) recordSFTPGitSync(name, remoteDir string) {
 	}
 }
 
-// authorizeSFTPDeposit : un dépôt publie des fichiers EN LIGNE — geste sensible → PIN TOUJOURS requis
-// (comme une promotion de vitrine). Lecture seule → refus avant toute vérification de PIN.
-func (s *Service) authorizeSFTPDeposit(pin string) error {
+// authorizeSFTPAction autorise une action WebDAV (dépôt / suppression) selon la POLITIQUE de la
+// connexion (1.22.14) : « sans PIN » (autonome), « PIN » (comme une promotion de vitrine) ou
+// « interdit » (refus avant toute fenêtre PIN, fail-closed). Lecture seule → refus avant tout.
+func (s *Service) authorizeSFTPAction(name string, action config.SFTPAction, pin string) error {
 	if s.ReadOnly() {
 		return ErrReadOnly
 	}
-	return s.gatePIN(pin)
+	sc, err := s.sftpConnByName(name)
+	if err != nil {
+		return err
+	}
+	switch sc.LevelFor(action) {
+	case config.SFTPLevelNone:
+		return nil
+	case config.SFTPLevelForbid:
+		return errors.New("action interdite par la politique de cette connexion WebDAV")
+	default:
+		return s.gatePIN(pin)
+	}
+}
+
+// SFTPActionLevel renvoie le niveau de politique PIN d'une action WebDAV (dépôt/suppression) pour une
+// connexion. Le démon s'en sert pour décider : exiger le PIN, l'accorder en autonomie (« none »), ou
+// refuser avant toute fenêtre (« forbid »). Erreur si la connexion n'existe pas.
+func (s *Service) SFTPActionLevel(name string, action config.SFTPAction) (config.SFTPOpLevel, error) {
+	sc, err := s.sftpConnByName(name)
+	if err != nil {
+		return config.SFTPLevelInherit, err
+	}
+	return sc.LevelFor(action), nil
 }
 
 // sftpDeposit est le moteur commun plan/exécution. dryRun=true n'écrit rien.
@@ -895,6 +918,29 @@ func (s *Service) SetSFTPGitLink(name, gitURL, gitRef string) error {
 	return nil
 }
 
+// SetSFTPPINPolicy fixe la politique PIN d'une connexion WebDAV (niveaux dépôt/suppression ; vide =
+// défaut). FENÊTRE UNIQUEMENT (l'humain décide) : re-signe la politique (fermeture P3).
+func (s *Service) SetSFTPPINPolicy(name string, write, del config.SFTPOpLevel) error {
+	if err := s.assertWritable(); err != nil {
+		return err
+	}
+	s.ioMu.Lock()
+	defer s.ioMu.Unlock()
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if !cfg.SetSFTPPINPolicy(name, write, del) {
+		return ErrNoSFTP
+	}
+	s.resignPolicy(cfg)
+	if err := cfg.Save(); err != nil {
+		return err
+	}
+	s.publish(cfg)
+	return nil
+}
+
 // sftpGitSource construit la source « depuis le dépôt git lié » d'une connexion. Erreur si rien n'est lié.
 func (s *Service) sftpGitSource(name string) (SFTPSource, error) {
 	sc, err := s.sftpConnByName(name)
@@ -940,7 +986,7 @@ func (s *Service) SFTPDelete(name, relPath, pin string) error {
 	if rel == "" || rel == "/" {
 		return errors.New("refus : la racine du dépôt ne peut pas être supprimée")
 	}
-	if err := s.gatePIN(pin); err != nil {
+	if err := s.authorizeSFTPAction(name, config.SFTPDelete, pin); err != nil {
 		return err
 	}
 	sc, err := s.sftpConnByName(name)

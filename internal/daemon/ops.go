@@ -161,6 +161,11 @@ const (
 	OpSFTPDeposit = "sftp.deposit" // déposer des fichiers (écriture → PIN)
 	OpSFTPMapping = "sftp.mapping" // mapping dossiers de dépôt ↔ dépôts git liés (lu depuis le serveur)
 	OpSFTPLinks   = "sftp.links"   // index INVERSE : dépôt git → dossier WebDAV où il est publié (agrégé)
+	// Versions de maquette (1.22.14) : déposer une version dans .versions/<ref>/ + enregistrer auprès de
+	// lab (écriture → politique PIN de la connexion) ; plan (dry-run) et index (lecture).
+	OpSFTPVersion     = "sftp.version"      // publier une version (écriture)
+	OpSFTPVersionPlan = "sftp.version-plan" // simuler une publication de version (lecture)
+	OpSFTPVersions    = "sftp.versions"     // index des versions connues de lab (lecture)
 	// Journal local des opérations (1.20) : lecture + réglage du niveau + purge. Pas de PIN (réglage
 	// local, aucun secret). journal.level sans valeur = lecture du niveau courant.
 	OpJournalRead  = "journal.read"

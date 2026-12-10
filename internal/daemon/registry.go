@@ -79,6 +79,9 @@ var opRegistry = map[string]opMeta{
 	// Dépôt SFTP (v1.22) : publication de fichiers en ligne. PIN TOUJOURS (géré explicitement dans le
 	// dispatch, writePIN direct) ; write=true pour le reverrouillage-après-écriture + le signal.
 	OpSFTPDeposit: {write: true, action: config.ActionPush, label: "push"},
+	// Publier une version de maquette = écriture en ligne, même classe que le dépôt (1.22.14). Le plan
+	// (sftp.version-plan) et l'index (sftp.versions) sont des LECTURES → non classés (défauts).
+	OpSFTPVersion: {write: true, action: config.ActionPush, label: "push"},
 
 	// Non-write mais change l'état git local (nouveau dépôt suivi) → signal de rafraîchissement.
 	OpClone: {mutatesGit: true},
