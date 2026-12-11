@@ -30,7 +30,7 @@ permissions:
   contents: write # nécessaire pour créer la Release et y attacher les artefacts
 
 env:
-  GO_VERSION: "1.27.4" # plancher = directive go.mod (go 1.27.4) — inclut GO-2026-6809 (crypto/x509) + GO-2026-6859 (net/http)
+  GO_VERSION: "1.27.5" # plancher = directive go.mod (go 1.27.5) — corrige GO-2026-7038 (encoding/json) + GO-2026-7049/7051 (net/http) + GO-2026-7052 (net/http/httputil)
   WAILS_VERSION: "v2.16.0"
 
 jobs:

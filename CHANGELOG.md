@@ -2,6 +2,14 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.17] — 2026-12-11
+
+Cycle **1.22**. Version de **sécurité** : aucune évolution fonctionnelle par rapport à 1.22.16. La chaîne de compilation passe à **Go 1.27.5** pour corriger quatre vulnérabilités de la bibliothèque standard signalées après 1.22.16 et détectées par `govulncheck` (porte **BLOQUANTE** de la CI).
+
+### Corrigé
+
+- **Montée de la chaîne Go 1.27.4 → 1.27.5** (directive `go.mod` et `GO_VERSION` des workflows CI/release). Corrige **GO-2026-7038** (`encoding/json` — consommation mémoire au décodage), **GO-2026-7049** et **GO-2026-7051** (`net/http` — réutilisation de connexion proxy HTTP/2 et CPU IDNA), **GO-2026-7052** (`net/http/httputil` — CPU du ReverseProxy sur de nombreux *trailers*). `govulncheck ./...` repasse à **0 vulnérabilité appelée**.
+
 ## [1.22.16] — 2026-12-10
 
 Cycle **1.22**. Grande montée en force **WebDAV** autour des **retours clients de maquette**. Sur lab.apcom, chaque client dépose ses retours — un fil de chat par **page** et par **version** d'une maquette, avec captures et statuts. SituLab ouvre dessus un **flux complet** : consultation et filtres par statut dans la fenêtre, **réponses** et **changements de statut** sous la politique PIN du dépôt, et une **pastille d'alerte sur le picto résident** qui compte les retours « nouveau » de tous les dépôts actifs — la **charge maquette en cours**. Le lanceur « Dire bonjour à mon agent » gagne un **troisième onglet WebDAV** qui chaîne *maquette → dépôt git → spoke référent*, et chaque dépôt git peut désormais **désigner son spoke référent**. CLI, MCP et carte logicielle suivent, pour que l'agent cerne tout le fonctionnement WebDAV.
