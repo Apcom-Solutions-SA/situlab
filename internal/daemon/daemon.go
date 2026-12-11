@@ -772,6 +772,39 @@ func (d *Daemon) dispatch(op string, a Args) (any, error) {
 			return d.svc.SFTPVersions(a.SFTP, a.Slug)
 		})
 
+	// --- Retours clients de maquette (1.22.16) ---
+	case OpRetoursDigest:
+		return d.withSession(func() (any, error) {
+			return d.svc.RetoursDigest(a.SFTP)
+		})
+	case OpRetoursList:
+		return d.withSession(func() (any, error) {
+			return d.svc.RetoursThreads(a.SFTP, a.Slug, a.State, a.Since)
+		})
+	case OpRetoursThread:
+		return d.withSession(func() (any, error) {
+			return d.svc.RetourThread(a.SFTP, a.Thread)
+		})
+	case OpRetoursBadge:
+		return d.withSession(func() (any, error) {
+			return d.svc.RetoursBadgeAll()
+		})
+	case OpRetoursChain:
+		return d.withSession(func() (any, error) {
+			return d.svc.WebDAVChain(a.SFTP, a.Slug)
+		})
+	case OpRetoursStatus:
+		// Changer le statut d'un retour = écriture en ligne, selon la POLITIQUE PIN de la connexion.
+		reason := "Autoriser le changement de statut du retour « " + a.Thread + " » (→ " + a.State + ") sur « " + a.SFTP + " »"
+		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			return d.svc.RetourSetStatus(a.SFTP, a.Thread, a.State, a.Author, pin)
+		})
+	case OpRetoursReply:
+		reason := "Autoriser la réponse au retour « " + a.Thread + " » sur « " + a.SFTP + " »"
+		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			return d.svc.RetourReply(a.SFTP, a.Thread, a.Body, a.State, a.Author, pin)
+		})
+
 	default:
 		return nil, errors.New("opération inconnue : " + op)
 	}

@@ -96,6 +96,11 @@ func cmdMap() *cobra.Command {
 						}
 						fmt.Fprintf(cmd.OutOrStdout(), "    webdav  : %s → %s  (%s)\n", w.Conn, dir, when)
 					}
+					// Spoke référent (1.22.16) : maillon « dépôt git → spoke » de la chaîne de contexte des
+					// retours. Pour traiter les retours des maquettes de ce dépôt, ouvre d'abord ce spoke.
+					if p.SpokeRef != "" {
+						fmt.Fprintf(cmd.OutOrStdout(), "    spoke-réf: %s  (ouvre-le pour traiter les retours des maquettes de ce dépôt ; voir `situlab retours chain`)\n", p.SpokeRef)
+					}
 					// Correspondance CORPUS↔dépôt (v1.18.2) : fichiers/dossiers cloud reliés à ce projet,
 					// filtrés par le périmètre autorisé. [IA:actif/partiel/inactif] = cet agent voit-il ce chemin.
 					for _, c := range p.Corpus {

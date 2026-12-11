@@ -204,6 +204,30 @@ func (s *Service) SetProjectCorpus(name string, links []config.CorpusLink) error
 	return nil
 }
 
+// SetProjectSpoke désigne (ou retire, spoke vide) le SPOKE RÉFÉRENT d'un projet (1.22.16). Ferme la boucle
+// « projet WebDAV → dépôt git → spoke » : un agent lancé sur une maquette sait quel spoke ouvrir pour se
+// contextualiser. Désignation réservée à la FENÊTRE (comme la désignation des spokes). Un spoke nommé mais
+// inconnu est accepté tel quel (best-effort : il peut être désigné plus tard), seule la valeur est trimée.
+func (s *Service) SetProjectSpoke(name, spoke string) error {
+	if err := s.assertWritable(); err != nil {
+		return err
+	}
+	s.ioMu.Lock()
+	defer s.ioMu.Unlock()
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if !cfg.SetProjectSpoke(name, spoke) {
+		return fmt.Errorf("projet introuvable : %q", name)
+	}
+	if err := cfg.Save(); err != nil {
+		return err
+	}
+	s.publish(cfg)
+	return nil
+}
+
 // RemoveProject retire un projet par nom (ne touche à aucun dépôt).
 func (s *Service) RemoveProject(name string) error {
 	if err := s.assertWritable(); err != nil {

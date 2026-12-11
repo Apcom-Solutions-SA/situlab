@@ -32,6 +32,7 @@ var allOps = []string{
 	OpSpokeList, OpSpokeStatus, OpSpokeContents, OpSpokePull, OpSpokeSave,
 	OpSFTPList, OpSFTPAdd, OpSFTPRemove, OpSFTPDefault, OpSFTPLs, OpSFTPPlan, OpSFTPDeposit, OpSFTPMapping, OpSFTPLinks,
 	OpSFTPVersion, OpSFTPVersionPlan, OpSFTPVersions,
+	OpRetoursDigest, OpRetoursList, OpRetoursThread, OpRetoursBadge, OpRetoursChain, OpRetoursStatus, OpRetoursReply,
 	OpJournalRead, OpJournalLevel, OpJournalClear,
 }
 
@@ -164,6 +165,13 @@ var goldenCls = map[string]cls{
 	"repo.tree":                {false, "user_admin", "admin"},
 	"repo.view":                {false, "user_admin", "admin"},
 	"repo.visibility":          {true, "repo_admin", "config"},
+	"retours.digest":           {false, "user_admin", "admin"},
+	"retours.list":             {false, "user_admin", "admin"},
+	"retours.thread":           {false, "user_admin", "admin"},
+	"retours.badge":            {false, "user_admin", "admin"},
+	"retours.chain":            {false, "user_admin", "admin"},
+	"retours.status":           {true, "push", "push"},
+	"retours.reply":            {true, "push", "push"},
 	"spoke.contents":           {false, "user_admin", "admin"},
 	"spoke.list":               {false, "user_admin", "admin"},
 	"spoke.pull":               {false, "user_admin", "admin"},

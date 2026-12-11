@@ -3,7 +3,7 @@
 > Court par choix. **SituLab EST la carte** : interroge-le (`situlab map`, `--output json`,
 > `situlab <groupe> --help`) au lieu de deviner. Ce fichier cadre et oriente ; il ne recopie pas la
 > référence des commandes, qui vit dans `situlab --help`, toujours à jour. Lisible aussi dans l'app
-> (menu *Aide*). Binaire : `situlab` (Windows : `situlab.exe`). Version : **1.22.11**.
+> (menu *Aide*). Binaire : `situlab` (Windows : `situlab.exe`). Version : **1.22.16**.
 
 ## Si tu es l'agent IA, commence ici
 
@@ -41,6 +41,10 @@
 | l'index inverse « dépôt git → dépôt WebDAV » (toutes connexions) | `situlab sftp links --output json` |
 | les dossiers accessibles d'un dépôt WebDAV ↔ leur dépôt git | `situlab sftp mapping --output json` |
 | les **versions de maquette** connues de lab pour un projet | `situlab sftp versions <slug> --output json` |
+| les **retours clients** d'une maquette (charge, par statut) | `situlab retours scan --output json` · `situlab retours list <slug> [--status nouveau] --output json` |
+| un **fil de retour** complet (messages, captures, ancrage page/version) | `situlab retours show <id> --output json` |
+| la **charge maquette** (total des retours « nouveau », tous dépôts actifs) | `situlab retours badge --output json` |
+| la **chaîne** « maquette WebDAV → dépôt git → spoke référent » d'un projet | `situlab retours chain <slug> --output json` |
 | la liste exacte des commandes d'un domaine | `situlab <groupe> --help` |
 | lister les KERNEL (actif marqué `*`) | `situlab kernel list` |
 | ouvrir un KERNEL ou un spoke | `situlab kernel open` · `situlab spoke open <nom>` |
@@ -68,6 +72,22 @@
 - **Versions de maquette.** Une version publiée d'un projet git-lié se dépose dans `<projet>/.versions/<ref>/`
   et s'enregistre auprès de lab : `situlab sftp version <slug> [--ref <tag|commit>]` (ou `--dry-run` pour
   simuler), `sftp_publish_version` / `sftp_plan_version` en MCP. La courante reste à la racine du projet.
+- **Retours clients (1.22.16).** Sur lab, chaque client peut déposer des **retours** (un fil de chat) sur
+  **chaque page** et **chaque version** d'une maquette : réponses, **captures**, et un **statut**
+  (`nouveau` → `en_cours` → `resolu`, ou `abandonne`). SituLab les expose à l'agent par la même connexion
+  WebDAV : `retours scan` (projets + compteurs), `retours list <slug> [--status]`, `retours show <id>`,
+  `retours badge` (**charge maquette** = total des `nouveau` sur tous les dépôts actifs). Mutations :
+  `retours status <id> <statut>` et `retours reply <id> "<texte>" [--resolve]` — **écriture distante → la
+  politique PIN du dépôt WebDAV** (sans PIN | PIN | interdiction), jamais de suppression. En MCP :
+  `retours_scan` / `retours_list` / `retours_thread` / `retours_badge` / `retours_chain` / `retours_status`
+  / `retours_reply`. La **boucle** : un retour `nouveau` → tu corriges la maquette → tu **réponds** et passes
+  le fil à `resolu`.
+- **La chaîne de contexte (1.22.16).** Une **maquette WebDAV** est publiée depuis un **dépôt git** (mapping
+  lab), et ce dépôt peut désigner un **spoke référent** (geste fenêtre : *Dépôts git ▸ détail ▸ Spoke
+  référent*). `situlab retours chain <slug>` résout `maquette → git_url → spoke → fichier de lancement`.
+  Pour prendre en charge des retours : **ouvre d'abord le spoke référent** (`spoke open <spoke>`, lis son
+  fichier de lancement), puis branche-toi sur `retours list`/`retours show` du dépôt. Le lanceur *Dire
+  bonjour à mon agent ▸ onglet WebDAV* compose ce message tout prêt.
 - **local ↔ atelier ↔ vitrine.** Le clone **local** a pour `origin` l'**atelier** (lien **EXACT**, même
   URL). La **vitrine** (production) est un dépôt **séparé**, alimenté par **promotion** (version ou tag)
   sous PIN, **jamais** par un push direct. Le local ne « connaît » que son atelier.

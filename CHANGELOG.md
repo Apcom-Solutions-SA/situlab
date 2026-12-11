@@ -2,6 +2,22 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.16] — 2026-12-10
+
+Cycle **1.22**. Grande montée en force **WebDAV** autour des **retours clients de maquette**. Sur lab.apcom, chaque client dépose ses retours — un fil de chat par **page** et par **version** d'une maquette, avec captures et statuts. SituLab ouvre dessus un **flux complet** : consultation et filtres par statut dans la fenêtre, **réponses** et **changements de statut** sous la politique PIN du dépôt, et une **pastille d'alerte sur le picto résident** qui compte les retours « nouveau » de tous les dépôts actifs — la **charge maquette en cours**. Le lanceur « Dire bonjour à mon agent » gagne un **troisième onglet WebDAV** qui chaîne *maquette → dépôt git → spoke référent*, et chaque dépôt git peut désormais **désigner son spoke référent**. CLI, MCP et carte logicielle suivent, pour que l'agent cerne tout le fonctionnement WebDAV.
+
+### Ajouté
+
+- **Retours clients de maquette (fenêtre).** Refonte de la surface WebDAV autour d'un **suivi des retours** par projet : sélecteur de maquette, barre de compteurs (ouverts / nouveau / en cours / résolu / abandonné), **filtres par statut**, liste des fils et détail d'un fil (messages, **captures** chargées à la demande, ancrage page + version). On **répond** (commentaire dev) et on **change le statut** (prise en charge, résolution, abandon) ; « Répondre et résoudre » enchaîne les deux. Chaque carte de dossier porte sa **pastille de retours**, et l'espace affiche une **bannière de charge** quand des retours « nouveau » attendent.
+- **Pastille d'alerte sur le picto résident.** Le picto de la zone de notification porte une **pastille ambre** avec le nombre total de retours « nouveau » sur l'ensemble des dépôts WebDAV actifs (la charge maquette), repris dans l'info-bulle et sur la carte « Dépôt WebDAV » du mini tableau de bord. Rafraîchie au déverrouillage, après chaque écriture de retour et toutes les 5 minutes.
+- **« Dire bonjour à mon agent » — trois onglets.** *Prompt global* (rien à sélectionner), *Lancer une ouverture* (KERNEL et spokes, avec **moteur de recherche**) et un nouvel onglet ***WebDAV*** qui liste les maquettes et compose un prompt **chaîné** : on travaille sur cette maquette, elle vient de tel dépôt git, dont le spoke référent est tel — ouvre-le d'abord, puis branche-toi sur les retours.
+- **Spoke référent par dépôt git.** Dans le détail d'un dépôt (Dépôts git), on **désigne le spoke référent** du dépôt ; la vue **SPOKES** montre en retour les **dépôts reliés** à chaque spoke. C'est le maillon « dépôt git → spoke » de la chaîne de contexte des retours.
+- **Retours en CLI et MCP.** `situlab retours scan | badge | list <slug> | show <id> | chain <slug> | status <id> <statut> | reply <id> "<texte>" [--resolve]` (lectures libres, écritures sous la politique PIN du dépôt). En MCP : `retours_scan`, `retours_list`, `retours_thread`, `retours_badge`, `retours_chain`, `retours_status`, `retours_reply`. La carte (`situlab map`) et `docs/AGENTS.md` expliquent le flux, la chaîne et la boucle retour → correction → réponse.
+
+### Modifié
+
+- **Écriture des retours = politique PIN du dépôt WebDAV.** Répondre à un retour et changer son statut réutilisent la politique PIN de la connexion (sans PIN autonome | PIN | interdiction), comme le dépôt et la publication de version. Aucune suppression distante côté agent.
+
 ## [1.22.15] — 2026-12-10
 
 Cycle **1.22**. Correctif de mise à jour. L'installateur **ferme l'utilitaire résident en cours** avant de réécrire le binaire, puis le **relance** une fois l'installation terminée. Sans cela, le `.exe` verrouillé par le processus résident n'était pas remplacé et le picto continuait d'afficher la version précédente.

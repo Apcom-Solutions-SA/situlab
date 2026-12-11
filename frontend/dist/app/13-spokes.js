@@ -35,6 +35,10 @@ async function renderSpokes() {
   // Fichier de gestion des spokes du KERNEL parent (pour le prompt de mise en cohérence), par nom de KERNEL.
   const kSpokesFile = {};
   rows.forEach((r) => { if (r.kernel && r.kernel_spokes_file) kSpokesFile[(r.name || "").toLowerCase()] = r.kernel_spokes_file; });
+  // Dépôts RELIÉS à chaque spoke (1.22.16, Feature C) : maillon inverse « git → spoke » désigné depuis le
+  // détail d'un dépôt (renderSpokeRefBar). Un agent lancé sur une maquette WebDAV de ce dépôt ouvre ce spoke.
+  const linkedBySpoke = {};
+  rows.forEach((r) => { if (r.spoke_ref) { const k = r.spoke_ref.toLowerCase(); (linkedBySpoke[k] = linkedBySpoke[k] || []).push(r.name); } });
   home.innerHTML = `<div class="kcore-grid">${spokes.map((p) => {
     const cfg = spokeByName[(p.name || "").toLowerCase()] || {};
     const parent = cfg.kernel || "";
@@ -49,12 +53,18 @@ async function renderSpokes() {
     const entry = `<div class="kentry-row"><span class="kentry-ic">${ico("file", 14)}</span><span class="kentry-l">Fichier run</span><div class="kentry-val">${run
       ? `<span class="kentry-chip" title="${esc(run)}">${esc(run)}</span><button type="button" class="lnk" data-run="${esc(p.name)}">Modifier</button>`
       : `<button type="button" class="lnk kentry-set" data-run="${esc(p.name)}">${ico("plus", 13)} Définir le fichier run</button>`}</div></div>`;
-    return kcoreCardHTML("spoke", p, "SPOKE", constell + actions, entry, `Retirer le spoke « ${p.name} »`);
+    const linked = linkedBySpoke[(p.name || "").toLowerCase()] || [];
+    const linkRow = `<div class="kentry-row"><span class="kentry-ic">${NAV_ICO.git}</span><span class="kentry-l">Dépôts reliés</span><div class="kentry-val">${linked.length
+      ? linked.map((n) => `<button type="button" class="kentry-chip lnk" data-openrepo="${esc(n)}" title="Ouvrir le dépôt « ${esc(n)} » (ce spoke en est le référent)">${esc(n)}</button>`).join("")
+      : `<span class="muted">aucun — à désigner depuis le détail d'un dépôt</span>`}</div></div>`;
+    return kcoreCardHTML("spoke", p, "SPOKE", constell + actions, entry + linkRow, `Retirer le spoke « ${p.name} »`);
   }).join("")}</div>`;
   home.onkeydown = kcoreKeydown;
   home.onclick = (ev) => {
     const rm = ev.target.closest("[data-remove]");
     if (rm) { ev.stopPropagation(); return removeSpokeFlow(rm.dataset.remove); }
+    const or = ev.target.closest("[data-openrepo]");
+    if (or) { ev.stopPropagation(); if (typeof openProject === "function") return openProject(or.dataset.openrepo); return; }
     const par = ev.target.closest("[data-parent]");
     if (par) { ev.stopPropagation(); const cfg = spokeByName[par.dataset.parent.toLowerCase()] || {}; return spokeParentModal(par.dataset.parent, cfg.kernel || "", kdedup, (k) => setSpokeParent(par.dataset.parent, k)); }
     const coh = ev.target.closest("[data-coherence]");

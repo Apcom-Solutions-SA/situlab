@@ -18,7 +18,7 @@
 
 import os
 import math
-from PIL import Image, ImageDraw, ImageFilter, ImageChops
+from PIL import Image, ImageDraw, ImageFilter, ImageChops, ImageFont
 
 SS = 8                      # supersampling (anti-aliasing par reduction)
 VB = 512                    # viewBox du SVG source
@@ -148,6 +148,40 @@ def add_spark(img, k, phase):
     return out
 
 
+def _badge_font(px):
+    """Police grasse pour le chiffre du badge (repli sur plusieurs familles usuelles, puis bitmap)."""
+    for name in ("arialbd.ttf", "Arial Bold.ttf", "DejaVuSans-Bold.ttf", "arial.ttf", "DejaVuSans.ttf"):
+        try:
+            return ImageFont.truetype(name, int(px))
+        except Exception:
+            continue
+    return ImageFont.load_default()
+
+
+def add_badge(img, k, text):
+    """Pastille d'alerte « retours nouveaux » (1.22.16) : bulle ambre en haut a droite portant le nombre.
+    Derivee du logo allume. Le nombre est lisible des les tailles moyennes ; a 16 px la bulle coloree
+    suffit a signaler la charge (le compte exact vit aussi dans l'infobulle et la mini-vue)."""
+    out = img.copy()
+    S = out.size[0]
+    d = ImageDraw.Draw(out)
+    r = S * 0.30                      # rayon de la bulle (~30% du cote)
+    cx = S - r - S * 0.045
+    cy = r + S * 0.045
+    ring = S * 0.03                   # anneau sombre : contraste sur fonds clairs de la barre
+    d.ellipse([cx - r - ring, cy - r - ring, cx + r + ring, cy + r + ring], fill=(18, 22, 31, 255))
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(0xF4, 0xB4, 0x30, 255))
+    # Chiffre blanc centre dans la bulle.
+    font = _badge_font(r * (1.25 if len(text) == 1 else 0.95))
+    try:
+        bbox = d.textbbox((0, 0), text, font=font)
+        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        d.text((cx - tw / 2 - bbox[0], cy - th / 2 - bbox[1]), text, font=font, fill=(255, 255, 255, 255))
+    except Exception:
+        pass
+    return out
+
+
 def desaturate(img):
     """Picto grise (verrouille) : desature + leger assombrissement, alpha conserve."""
     r, g, b, a = img.split()
@@ -176,6 +210,11 @@ def main():
     variants = {"locked": locked, "unlocked": unlocked}
     for i in range(SPARK_FRAMES):
         variants[f"spark-{i}"] = add_spark(unlocked, k, i / (SPARK_FRAMES - 1))
+
+    # Badges « retours nouveaux » (1.22.16) : 1..9 puis 9+ (au-dela), derives du logo allume.
+    for n in range(1, 10):
+        variants[f"badge-{n}"] = add_badge(unlocked, k, str(n))
+    variants["badge-9plus"] = add_badge(unlocked, k, "9+")
 
     ico_sizes = [16, 20, 24, 32, 48]
     for name, bigimg in variants.items():

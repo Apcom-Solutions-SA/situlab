@@ -601,6 +601,31 @@ func mcpTools() []mcpTool {
 				return svc.SFTPPublishVersion(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "ref"))
 			}},
 
+		// --- Retours clients de maquette (1.22.16) ---
+		// La boucle : retours_scan → retours_list (lire texte + capture + page_path + version) →
+		// retours_status(en_cours) → corriger la maquette (sftp_plan/deposit/publish_version) →
+		// retours_reply(status=resolu). Les écritures suivent la POLITIQUE PIN du dépôt WebDAV.
+		{"retours_scan", "DIGEST des retours clients d'un dépôt WebDAV : pour chaque projet, slug, nom et compteurs par statut (total/nouveau/en_cours/resolu/abandonne/ouverts). Point de départ : scanne pour repérer les projets avec des retours ouverts (counts.ouverts>0).", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)")}),
+			func(a map[string]any) (any, error) { return svc.RetoursDigest(argStr(a, "conn")) }},
+		{"retours_badge", "Total agrégé des retours « nouveau »/ouverts sur TOUS les dépôts WebDAV (la charge maquette en cours).", obj(map[string]any{}),
+			func(a map[string]any) (any, error) { return svc.RetoursBadge() }},
+		{"retours_list", "Fils de retour d'un projet (slug), filtrables par statut et par date (since, ISO 8601). Chaque fil porte son id, sa page_path (quel écran), sa version_ref/version_tag (quelle version visée), son statut, son auteur et ses messages (dont l'URL d'une éventuelle capture). Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet (lab.apcom)"), "status": strProp("nouveau | en_cours | resolu | abandonne"), "since": strProp("date ISO 8601 (optionnel)")}, "slug"),
+			func(a map[string]any) (any, error) {
+				return svc.RetoursThreads(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "status"), argStr(a, "since"))
+			}},
+		{"retours_thread", "Un fil de retour complet, par identifiant (tous ses messages, son ancrage page/version). Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "id": strProp("identifiant du fil")}, "id"),
+			func(a map[string]any) (any, error) { return svc.RetourThread(argStr(a, "conn"), argStr(a, "id")) }},
+		{"retours_chain", "Chaîne de CONTEXTE d'un projet WebDAV (slug) : le dossier en ligne → son dépôt git → le SPOKE RÉFÉRENT et son fichier de lancement. Sers-t'en pour savoir quel spoke OUVRIR (spoke_run) avant de corriger une maquette. Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet (lab.apcom)")}, "slug"),
+			func(a map[string]any) (any, error) { return svc.WebDAVChain(argStr(a, "conn"), argStr(a, "slug")) }},
+		{"retours_status", "CHANGE le statut d'un fil (nouveau | en_cours | resolu | abandonne) — ex. en_cours pour prendre en charge. Écriture : le PIN dépend de la POLITIQUE du dépôt (comme sftp_deposit). author optionnel (ex. « Agent Concordance »).", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "id": strProp("identifiant du fil"), "status": strProp("nouveau | en_cours | resolu | abandonne"), "author": strProp("auteur affiché (optionnel)")}, "id", "status"),
+			func(a map[string]any) (any, error) {
+				return svc.RetourSetStatus(argStr(a, "conn"), argStr(a, "id"), argStr(a, "status"), argStr(a, "author"))
+			}},
+		{"retours_reply", "RÉPOND à un fil (commentaire dev, lié à la correction). status optionnel pour clore en répondant (ex. resolu). Écriture : le PIN dépend de la POLITIQUE du dépôt. body ≤ 8000 caractères ; author optionnel.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "id": strProp("identifiant du fil"), "body": strProp("commentaire dev"), "status": strProp("clore en répondant : resolu, etc. (optionnel)"), "author": strProp("auteur affiché (optionnel)")}, "id", "body"),
+			func(a map[string]any) (any, error) {
+				return svc.RetourReply(argStr(a, "conn"), argStr(a, "id"), argStr(a, "body"), argStr(a, "status"), argStr(a, "author"))
+			}},
+
 		// --- Sauvegardes git → cloud (v1.10) ---
 		{"backup_list", "Liste les plans de sauvegarde git → cloud.", obj(map[string]any{}),
 			func(a map[string]any) (any, error) { return svc.Backups() }},

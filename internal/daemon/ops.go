@@ -166,6 +166,16 @@ const (
 	OpSFTPVersion     = "sftp.version"      // publier une version (écriture)
 	OpSFTPVersionPlan = "sftp.version-plan" // simuler une publication de version (lecture)
 	OpSFTPVersions    = "sftp.versions"     // index des versions connues de lab (lecture)
+	// Retours clients de maquette (1.22.16) : lire/filtrer les retours d'un projet (lecture), changer leur
+	// statut et y répondre (écriture → politique PIN de la connexion, même porte que le dépôt WebDAV). La
+	// chaîne de contexte « projet WebDAV → dépôt git → spoke » est une lecture (carte agent + lanceur).
+	OpRetoursDigest = "retours.digest" // projets + compteurs par statut (lecture)
+	OpRetoursList   = "retours.list"   // fils d'un projet, filtrables statut/date (lecture)
+	OpRetoursThread = "retours.thread" // un fil complet (lecture)
+	OpRetoursBadge  = "retours.badge"  // total « nouveau » agrégé (charge maquette) (lecture)
+	OpRetoursChain  = "retours.chain"  // chaîne projet WebDAV → dépôt git → spoke (lecture)
+	OpRetoursStatus = "retours.status" // changer le statut d'un fil (écriture)
+	OpRetoursReply  = "retours.reply"  // répondre à un fil (écriture)
 	// Journal local des opérations (1.20) : lecture + réglage du niveau + purge. Pas de PIN (réglage
 	// local, aucun secret). journal.level sans valeur = lecture du niveau courant.
 	OpJournalRead  = "journal.read"

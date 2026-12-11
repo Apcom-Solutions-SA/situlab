@@ -3262,3 +3262,150 @@ body.mini-hello .hello-mode .hm-txt small { font-size: 10.5px; }
 .mini-resolve:hover { filter: brightness(1.06); }
 .mini-resolve svg { width: 13px; height: 13px; }
 .mini-err { margin-top: 8px; }
+
+/* ======================================================================================
+ * Retours clients de maquette + chaîne WebDAV→git→spoke + lanceur agent 3 onglets (1.22.16)
+ * Langage visuel : surfaces douces, liserés lumineux, ambre = « nouveau / charge maquette »,
+ * accent = « en cours », vert = « résolu », estompé = « abandonné ». Clair + sombre via tokens.
+ * ====================================================================================== */
+
+/* — Bannière « charge maquette en cours » (grille d'un espace WebDAV) — */
+.sf-charge { display: flex; align-items: center; gap: 12px; margin: 2px 0 14px; padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--warn) 42%, var(--border)); border-radius: var(--r-lg);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--warn) 16%, var(--bg-surface)), var(--bg-surface) 62%);
+  box-shadow: var(--shadow-sm); }
+.sf-charge-pulse { width: 11px; height: 11px; border-radius: 50%; background: var(--warn); flex: 0 0 auto;
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 70%, transparent); animation: sfChargePulse 2.1s ease-out infinite; }
+@keyframes sfChargePulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 55%, transparent); }
+  70% { box-shadow: 0 0 0 10px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+.sf-charge-txt { display: flex; flex-direction: column; line-height: 1.25; }
+.sf-charge-txt b { font-size: var(--fs-md); color: var(--text); }
+.sf-charge-txt .muted { font-size: var(--fs-sm); }
+.sf-charge .btn { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .sf-charge-pulse { animation: none; } }
+
+/* — Pastille de retours sur une carte de dossier WebDAV — */
+.sfcard-ret { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-size: var(--fs-xs);
+  font-weight: 600; cursor: pointer; padding: 2px 8px; border-radius: var(--r-full);
+  border: 1px solid var(--border-strong); background: var(--bg-raised); color: var(--text-soft);
+  transition: filter var(--t-fast), transform var(--t-fast); }
+.sfcard-ret:hover { filter: brightness(1.05); transform: translateY(-1px); }
+.sfcard-ret.new { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); color: var(--warn); }
+.sfcard-ret.done { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 35%, var(--border)); color: var(--ok); }
+
+/* — Vue de suivi des retours — */
+.ret-head { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; }
+.ret-ttl { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-md); }
+.ret-ttl b { color: var(--text); }
+.ret-head .btn { margin-left: auto; }
+.ret-projbar { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+.ret-proj { font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; padding: 5px 12px;
+  border-radius: var(--r-full); border: 1px solid var(--border-strong); background: var(--bg-surface);
+  color: var(--text-soft); display: inline-flex; align-items: center; gap: 7px; transition: all var(--t-fast); }
+.ret-proj:hover { background: var(--bg-raised); color: var(--text); }
+.ret-proj.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--accent); }
+.ret-proj-n { font-size: var(--fs-xs); background: var(--warn); color: #1a1205; border-radius: var(--r-full); padding: 0 6px; font-weight: 800; }
+
+.ret-metrics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+.ret-metric { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px;
+  border-radius: var(--r-md); border: 1px solid var(--border); background: var(--bg-surface); position: relative; overflow: hidden; }
+.ret-metric::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: var(--border-strong); opacity: .7; }
+.ret-metric.big::before { background: var(--text-faint); }
+.ret-metric.new::before { background: var(--warn); }
+.ret-metric.prog::before { background: var(--accent); }
+.ret-metric.done::before { background: var(--ok); }
+.ret-metric.drop::before { background: var(--danger); }
+.ret-m-n { font-size: var(--fs-xl); font-weight: 800; color: var(--text); line-height: 1; }
+.ret-m-l { font-size: var(--fs-xs); color: var(--text-faint); text-transform: uppercase; letter-spacing: .04em; }
+.ret-metric.new .ret-m-n { color: var(--warn); }
+
+.ret-filters { margin-bottom: 14px; flex-wrap: wrap; height: auto; }
+.ret-filters button { padding: 6px 12px; gap: 5px; }
+.ret-filters .rs-n { font-size: var(--fs-xs); opacity: .8; font-weight: 800; }
+.ret-filters .rs-new.on { background: var(--warn-soft); color: var(--warn); }
+.ret-filters .rs-done.on { background: var(--ok-soft); color: var(--ok); }
+.ret-filters .rs-drop.on { background: var(--danger-soft); color: var(--danger); }
+
+.ret-empty { text-align: center; padding: 34px 14px; color: var(--text-faint); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.ret-empty svg { color: var(--ok); opacity: .8; }
+
+/* — Cartes de fil — */
+.ret-card { display: block; width: 100%; text-align: left; cursor: pointer; margin-bottom: 9px; padding: 13px 15px;
+  border: 1px solid var(--border); border-left: 3px solid var(--border-strong); border-radius: var(--r-md);
+  background: var(--bg-surface); transition: transform var(--t-fast), box-shadow var(--t-fast), border-color var(--t-fast); }
+.ret-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
+.ret-card.tone-new { border-left-color: var(--warn); }
+.ret-card.tone-prog { border-left-color: var(--accent); }
+.ret-card.tone-done { border-left-color: var(--ok); }
+.ret-card.tone-drop { border-left-color: var(--danger); opacity: .78; }
+.ret-card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.ret-card-sub { font-weight: 650; color: var(--text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ret-card-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 5px; }
+.ret-page, .ret-ver { font-family: var(--font-mono); font-size: var(--fs-xs); padding: 2px 7px; border-radius: var(--r-sm);
+  background: var(--bg-sunken); border: 1px solid var(--border); color: var(--text-soft); }
+.ret-ver { color: var(--accent); }
+.ret-card-foot { font-size: var(--fs-xs); }
+
+.ret-badge { font-size: var(--fs-xs); font-weight: 700; padding: 2px 9px; border-radius: var(--r-full);
+  text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; flex: 0 0 auto;
+  background: var(--bg-raised); color: var(--text-soft); border: 1px solid var(--border-strong); }
+.ret-badge.new { background: var(--warn-soft); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+.ret-badge.prog { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.ret-badge.done { background: var(--ok-soft); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+.ret-badge.drop { background: var(--danger-soft); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+
+/* — Détail d'un fil — */
+.ret-thread { padding: 2px; }
+.ret-thread-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.ret-thread-top .btn { margin-right: auto; }
+.ret-thread-ttl { font-size: var(--fs-lg); margin: 2px 0 4px; color: var(--text); }
+.ret-thread-anchor { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 14px; }
+.ret-thread-anchor code { font-family: var(--font-mono); font-size: var(--fs-xs); padding: 2px 7px; border-radius: var(--r-sm); background: var(--bg-sunken); border: 1px solid var(--border); color: var(--text-soft); }
+.ret-msgs { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.ret-msg { padding: 11px 13px; border-radius: var(--r-md); background: var(--bg-surface); border: 1px solid var(--border); max-width: 86%; align-self: flex-start; }
+.ret-msg.me { align-self: flex-end; background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
+.ret-msg-h { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; font-size: var(--fs-sm); }
+.ret-msg-h b { color: var(--text); }
+.ret-kind { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--text-faint); border: 1px solid var(--border); border-radius: var(--r-full); padding: 0 6px; }
+.ret-msg-body { font-size: var(--fs-base); color: var(--text); line-height: 1.5; word-break: break-word; }
+.ret-shot { margin-top: 8px; font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: var(--bg-raised); color: var(--text-soft); }
+.ret-shot:hover { color: var(--text); }
+.ret-shot-wrap { margin-top: 8px; }
+.ret-img { max-width: 100%; border-radius: var(--r-md); border: 1px solid var(--border-strong); display: block; }
+
+.ret-statusacts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 12px; border-radius: var(--r-md); background: var(--bg-sunken); border: 1px solid var(--border); }
+.ret-reply { border-top: 1px solid var(--border); padding-top: 12px; }
+.ret-ta { width: 100%; resize: vertical; min-height: 60px; margin-bottom: 8px; }
+.ret-reply-acts { display: flex; gap: 8px; }
+
+/* — Lanceur « Dire bonjour » : 3 onglets, recherche, projets WebDAV — */
+.hello-tabs { display: flex; width: 100%; height: auto; margin: 4px 0 14px; }
+.hello-tabs button { flex: 1; justify-content: center; gap: 6px; padding: 8px 6px; }
+.hello-pane { min-height: 64px; }
+.hello-pane-in { animation: helloFade var(--t-mid); }
+@keyframes helloFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.hello-search { width: 100%; margin-bottom: 10px; }
+.hello-q.sub { font-size: var(--fs-sm); color: var(--text-soft); margin: 0 0 10px; }
+.hello-chip.filtered { display: none !important; }
+.hello-chip.wd .hc-why { color: var(--text-faint); font-size: var(--fs-xs); }
+.hello-chip.wd.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: var(--accent-soft); }
+
+/* — Barre « Spoke référent » (détail d'un dépôt) — */
+.pcx-spokeref { margin: 10px 0 4px; }
+.spokeref-bar { display: flex; align-items: center; gap: 9px; padding: 9px 13px; border-radius: var(--r-lg);
+  border: 1px dashed color-mix(in srgb, var(--accent) 34%, var(--border)); background: color-mix(in srgb, var(--accent) 5%, var(--bg-surface)); }
+.spokeref-ic { width: 17px; height: 17px; color: var(--accent); flex: 0 0 auto; display: inline-flex; }
+.spokeref-ic svg { width: 17px; height: 17px; }
+.spokeref-lbl { font-weight: 650; font-size: var(--fs-sm); color: var(--text); }
+.spokeref-sel { max-width: 240px; height: var(--control-h); }
+.spokeref-hint { font-size: var(--fs-xs); margin-left: auto; }
+
+/* — Dépôts reliés dans une carte SPOKE — */
+.kentry-chip.lnk { cursor: pointer; flex: 0 1 auto; }
+.kentry-chip.lnk:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+
+/* — Pastille de retours sur la carte « Dépôt WebDAV » du popover utilitaire — */
+.mini-card2 { position: relative; }
+.mini-ret-dot { position: absolute; top: 6px; right: 6px; min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: var(--r-full); background: var(--warn); color: #1a1205; font-size: 10.5px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bg-surface); }

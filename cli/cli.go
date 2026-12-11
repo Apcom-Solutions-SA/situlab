@@ -57,7 +57,7 @@ func root() *cobra.Command {
 
 	root.AddCommand(cmdVersion(), cmdDoctor(), cmdInstance(), cmdWhoami(), cmdDashboard(),
 		cmdRepo(), cmdIssue(), cmdPull(), cmdRelease(), cmdOrg(), cmdToken(), cmdLocal(), cmdProject(), cmdAttest(), cmdAdmin(), cmdPIN(), cmdMCP(),
-		cmdCloud(), cmdSFTP(), cmdBackup(), cmdKernel(), cmdSpoke(), cmdMap(),
+		cmdCloud(), cmdSFTP(), cmdRetours(), cmdBackup(), cmdKernel(), cmdSpoke(), cmdMap(),
 		cmdUnlock(), cmdLock(), cmdStatus(), cmdJournal(), cmdPurge())
 	return root
 }

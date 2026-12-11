@@ -10,7 +10,7 @@
 //     une PAGE DÉTAIL par dossier (contenu, import, sync git, suppression explicite).
 // Parcourir = lecture ; déposer/supprimer = écriture → PIN (publication / retrait en ligne).
 
-const sftpUI = { conn: "", view: "grid", dir: null };
+const sftpUI = { conn: "", view: "grid", dir: null, retSlug: "", retStatus: "" };
 
 // sftpFmtDate : « 2026-12-02 08:26 » depuis un time.Time JSON (RFC3339), ou vide si zéro/absent.
 function sftpFmtDate(t) {
@@ -85,7 +85,8 @@ async function sftpRenderBody() {
     : "";
   body.innerHTML = tabs + `<div id="sftp-main"><div class="skeleton"></div></div>`;
   body.querySelectorAll("[data-conn]").forEach((b) => b.onclick = () => { sftpUI.conn = b.dataset.conn; sftpUI.view = "grid"; sftpUI.dir = null; sftpRenderBody(); });
-  if (sftpUI.view === "detail" && sftpUI.dir != null) sftpRenderDetail(c, sftpUI.dir);
+  if (sftpUI.view === "retours") sftpRenderRetours(c);
+  else if (sftpUI.view === "detail" && sftpUI.dir != null) sftpRenderDetail(c, sftpUI.dir);
   else sftpRenderGrid(c);
 }
 
@@ -94,14 +95,20 @@ async function sftpRenderBody() {
 // l'écoute de la racine. Repli (serveur sans mapping) : les dossiers de la racine, en cartes sobres.
 async function sftpRenderGrid(c) {
   const host = el("sftp-main"); if (!host) return;
-  let m = null, rootList = [];
+  let m = null, rootList = [], digest = null;
   try {
-    [m, rootList] = await Promise.all([
+    [m, rootList, digest] = await Promise.all([
       App().SFTPGitMapping(c.name).catch(() => null),
       App().SFTPList(c.name, "").catch(() => []),
+      App().RetoursDigest(c.name).catch(() => null),
     ]);
   } catch (e) {
     if (isLocked(e)) return handleLock();
+  }
+  // Retours (1.22.16) : compteurs par slug, pour la pastille de chaque carte et la bannière de charge.
+  const retBySlug = {};
+  if (digest && digest.supported && Array.isArray(digest.projects)) {
+    digest.projects.forEach((p) => { retBySlug[p.slug] = p.counts || {}; });
   }
   const rootDirs = (rootList || []).filter((e) => e.is_dir);
   const modOf = (dir) => {
@@ -131,7 +138,22 @@ async function sftpRenderGrid(c) {
   }
   const linked = folders.filter((f) => f.git_url);
   const count = `<div class="sfgrid-count">${ico("folder", 13)} ${folders.length} dossier${folders.length > 1 ? "s" : ""}${linked.length ? ` · ${linked.length} relié${linked.length > 1 ? "s" : ""} à git` : ""}</div>`;
-  host.innerHTML = header + count + `<div class="sfgrid">${folders.map(sftpFolderCard).join("")}</div>`;
+  // Bannière « charge maquette » (1.22.16) : total des retours nouveaux/ouverts de cet espace, avec accès direct.
+  let totNouveau = 0, totOuverts = 0, firstSlug = "";
+  Object.keys(retBySlug).forEach((slug) => {
+    const k = retBySlug[slug] || {};
+    totNouveau += k.nouveau || 0; totOuverts += k.ouverts || 0;
+    if (!firstSlug && (k.nouveau || 0) > 0) firstSlug = slug;
+  });
+  const charge = totNouveau > 0
+    ? `<div class="sf-charge" role="status"><span class="sf-charge-pulse" aria-hidden="true"></span>
+         <div class="sf-charge-txt"><b>${totNouveau} retour${totNouveau > 1 ? "s" : ""} nouveau${totNouveau > 1 ? "x" : ""}</b>
+           <span class="muted">${totOuverts} ouvert${totOuverts > 1 ? "s" : ""} · charge maquette en cours</span></div>
+         <button class="btn btn-primary btn-sm" data-ret-open="${esc(firstSlug)}">${ico("chat", 13)} Voir les retours</button></div>`
+    : "";
+  host.innerHTML = header + charge + count + `<div class="sfgrid">${folders.map((f) => sftpFolderCard(f, retBySlug)).join("")}</div>`;
+  const chargeBtn = host.querySelector("[data-ret-open]");
+  if (chargeBtn) chargeBtn.onclick = () => sftpOpenRetours(c, chargeBtn.dataset.retOpen);
   host.querySelector(".sfgrid").addEventListener("click", (ev) => {
     const cardEl = ev.target.closest("[data-folder]"); if (!cardEl) return;
     const f = folders.find((x) => (x.dir || "") === cardEl.dataset.folder); if (!f) return;
@@ -152,9 +174,16 @@ async function sftpRenderGrid(c) {
 
 // sftpFolderCard : une carte de dossier. Reliée à git → point actif, dépôt + branche + dernière
 // publication + ouvrir le dépôt + sync git ; libre → point sobre, « non relié », date de modification.
-function sftpFolderCard(f) {
+function sftpFolderCard(f, retBySlug) {
   const dir = f.dir || "";
   const linked = !!f.git_url;
+  // Pastille de retours (1.22.16) : nouveau (ambre, prioritaire) sinon ouverts (sobre).
+  const rc = (retBySlug || {})[f.slug] || null;
+  const retChip = rc && (rc.nouveau || rc.ouverts)
+    ? (rc.nouveau > 0
+        ? `<button class="sfcard-ret new" data-act="retours" title="${rc.nouveau} retour(s) nouveau(x)">${ico("chat", 11)} ${rc.nouveau} nouveau</button>`
+        : `<button class="sfcard-ret" data-act="retours" title="${rc.ouverts} retour(s) ouvert(s)">${ico("chat", 11)} ${rc.ouverts} ouvert${rc.ouverts > 1 ? "s" : ""}</button>`)
+    : (rc ? `<button class="sfcard-ret done" data-act="retours" title="Aucun retour ouvert">${ico("check", 11)} à jour</button>` : "");
   const vis = f.visibility === "public"
     ? `<span class="sfcard-vis pub" title="Visible publiquement">${ico("globe", 11)} publique</span>`
     : f.visibility === "private" ? `<span class="sfcard-vis" title="Accès privé">${ico("lock", 11)} privée</span>` : "";
@@ -177,7 +206,7 @@ function sftpFolderCard(f) {
       ${vis}<span class="sfcard-chev" aria-hidden="true">${ico("chevronRight", 16)}</span></header>
     ${f.description ? `<p class="sfcard-desc">${esc(f.description)}</p>` : ""}
     ${gitLine}
-    <div class="sfcard-meta"><span class="sfcard-pub">${pub}</span></div>
+    <div class="sfcard-meta"><span class="sfcard-pub">${pub}</span>${retChip}</div>
     <footer class="sfcard-acts">
       <span class="sfcard-acts-do">
         <button class="btn btn-ghost btn-sm sfcard-do" data-act="deposit">${ico("upload", 12)} Déposer</button>
@@ -196,6 +225,7 @@ function sftpCardAction(c, f, act) {
     case "version": return f.git_url ? sftpPublishVersionModal(c, f, () => sftpRenderBody()) : null;
     case "open": return f.git_url ? openGitRepoFromWebDAV(f.git_url, f.known_instance) : null;
     case "liaison": return sftpLiaisonModal(c, f);
+    case "retours": return sftpOpenRetours(c, f.slug || f.dir || "");
     default: return sftpOpenDetail(c, f.dir || "");
   }
 }
@@ -704,4 +734,185 @@ function sftpOnProgress(ev) {
     barI.style.width = "100%";
     fileL.textContent = ""; cnt.textContent = "";
   }
+}
+
+/* ======================= Retours clients de maquette (1.22.16) =======================
+ * Consulter/filtrer les retours d'un projet (par statut), répondre (commentaire dev) et changer leur
+ * statut. L'écriture suit la POLITIQUE PIN du dépôt WebDAV (sans PIN autonome / PIN / interdiction),
+ * comme le dépôt et la publication de version. La boucle « retour → correction → réponse + statut ».
+ */
+
+const RET_STATUS = [
+  { k: "", label: "Tous", tone: "all" },
+  { k: "nouveau", label: "Nouveau", tone: "new" },
+  { k: "en_cours", label: "En cours", tone: "prog" },
+  { k: "resolu", label: "Résolu", tone: "done" },
+  { k: "abandonne", label: "Abandonné", tone: "drop" },
+];
+
+function retToneOf(status) {
+  const s = (RET_STATUS.find((x) => x.k === status) || {}).tone;
+  return s || "new";
+}
+function retLabelOf(status) {
+  return (RET_STATUS.find((x) => x.k === status) || {}).label || status || "—";
+}
+
+// sftpOpenRetours : bascule la vue sur le suivi des retours d'un projet (slug).
+function sftpOpenRetours(c, slug) {
+  sftpUI.view = "retours"; sftpUI.retSlug = slug || ""; sftpUI.retStatus = ""; sftpUI.conn = c.name;
+  sftpRenderBody();
+}
+
+// sftpRenderRetours : vue de suivi — sélecteur de projet (digest) + barre de compteurs + filtres de statut
+// + liste des fils. Un clic sur un fil ouvre son détail (messages, captures, réponse, statut).
+async function sftpRenderRetours(c) {
+  const host = el("sftp-main"); if (!host) return;
+  host.innerHTML = `<div class="sfd"><div class="sfd-top"><button class="btn btn-ghost btn-sm" id="ret-back">${ico("chevronLeft", 14)} Tous les dossiers</button></div><div id="ret-body"><div class="skeleton"></div></div></div>`;
+  el("ret-back").onclick = () => { sftpUI.view = "grid"; sftpRenderBody(); };
+  const body = el("ret-body");
+  let digest = null;
+  try { digest = await App().RetoursDigest(c.name); }
+  catch (e) { if (isLocked(e)) return handleLock(); body.innerHTML = `<div class="callout warn">${esc(cleanErr(e))}</div>`; return; }
+  if (!digest || !digest.supported) {
+    body.innerHTML = blankslate(ico("chat", 28), "Pas de retours", (digest && digest.note) ? esc(digest.note) : "Ce serveur n'expose pas de module de retours.");
+    return;
+  }
+  const projects = digest.projects || [];
+  if (!projects.length) {
+    body.innerHTML = blankslate(ico("chat", 28), "Aucun retour", "Aucun projet ne porte de retour pour l'instant.");
+    return;
+  }
+  if (!projects.some((p) => p.slug === sftpUI.retSlug)) sftpUI.retSlug = projects[0].slug;
+  const proj = projects.find((p) => p.slug === sftpUI.retSlug) || projects[0];
+
+  // Sélecteur de projet (si plusieurs), chaque puce portant son nombre de nouveaux.
+  const picker = projects.length > 1
+    ? `<div class="ret-projbar">${projects.map((p) => {
+        const n = (p.counts || {}).nouveau || 0;
+        return `<button class="ret-proj${p.slug === proj.slug ? " on" : ""}" data-proj="${esc(p.slug)}">${esc(p.name || p.slug)}${n ? `<span class="ret-proj-n">${n}</span>` : ""}</button>`;
+      }).join("")}</div>`
+    : "";
+  const k = proj.counts || {};
+  const metrics = `<div class="ret-metrics">
+      <div class="ret-metric big"><span class="ret-m-n">${k.ouverts || 0}</span><span class="ret-m-l">ouvert${(k.ouverts || 0) > 1 ? "s" : ""}</span></div>
+      <div class="ret-metric new"><span class="ret-m-n">${k.nouveau || 0}</span><span class="ret-m-l">nouveau</span></div>
+      <div class="ret-metric prog"><span class="ret-m-n">${k.en_cours || 0}</span><span class="ret-m-l">en cours</span></div>
+      <div class="ret-metric done"><span class="ret-m-n">${k.resolu || 0}</span><span class="ret-m-l">résolu</span></div>
+      <div class="ret-metric drop"><span class="ret-m-n">${k.abandonne || 0}</span><span class="ret-m-l">abandonné</span></div>
+    </div>`;
+  const filters = `<div class="seg ret-filters" role="group" aria-label="Filtrer par statut">${RET_STATUS.map((s) => {
+      const n = s.k === "" ? (k.total || 0) : (k[s.k] || 0);
+      return `<button data-rs="${s.k}" class="rs-${s.tone}${s.k === sftpUI.retStatus ? " on" : ""}">${s.label}${n ? ` <span class="rs-n">${n}</span>` : ""}</button>`;
+    }).join("")}</div>`;
+  body.innerHTML = `<div class="ret-head"><div class="ret-ttl">${ico("chat", 18)} <b>Retours</b> <span class="muted">${esc(proj.name || proj.slug)}</span></div>
+      ${proj.retours_url ? `<button class="btn btn-ghost btn-sm" data-openurl="${esc(proj.retours_url)}">${ico("globe", 13)} Ouvrir en ligne ↗</button>` : ""}</div>
+    ${picker}${metrics}${filters}<div id="ret-list"><div class="skeleton"></div></div>`;
+  body.querySelectorAll("[data-proj]").forEach((b) => b.onclick = () => { sftpUI.retSlug = b.dataset.proj; sftpUI.retStatus = ""; sftpRenderRetours(c); });
+  body.querySelectorAll("[data-rs]").forEach((b) => b.onclick = () => { sftpUI.retStatus = b.dataset.rs; sftpRetoursList(c, proj.slug); });
+  const ou = body.querySelector("[data-openurl]"); if (ou) ou.onclick = () => safeOpenURL(ou.dataset.openurl);
+  sftpRetoursList(c, proj.slug);
+}
+
+// sftpRetoursList : charge et peint la liste des fils du projet selon le filtre de statut courant.
+async function sftpRetoursList(c, slug) {
+  const list = el("ret-list"); if (!list) return;
+  list.innerHTML = `<div class="skeleton"></div>`;
+  let res = null;
+  try { res = await App().RetoursThreads(c.name, slug, sftpUI.retStatus, ""); }
+  catch (e) { if (isLocked(e)) return handleLock(); list.innerHTML = `<div class="callout warn">${esc(cleanErr(e))}</div>`; return; }
+  const threads = (res && res.threads) || [];
+  if (!threads.length) {
+    list.innerHTML = `<div class="ret-empty">${ico("check", 20)} Aucun retour${sftpUI.retStatus ? ` « ${retLabelOf(sftpUI.retStatus)} »` : ""} pour ce projet.</div>`;
+    return;
+  }
+  list.innerHTML = threads.map(sftpRetourCard).join("");
+  list.querySelectorAll("[data-thread]").forEach((el2) => el2.onclick = () => sftpRenderRetourThread(c, slug, el2.dataset.thread));
+}
+
+// sftpRetourCard : carte résumé d'un fil (sujet, ancrage page/version, auteur, nb msg, statut).
+function sftpRetourCard(t) {
+  const ver = t.version_tag || t.version_ref || "";
+  const last = t.updated_at || t.created_at || "";
+  return `<article class="ret-card tone-${retToneOf(t.status)}" data-thread="${esc(String(t.id))}" tabindex="0">
+    <header class="ret-card-h"><span class="ret-card-sub">${esc(t.subject || "(sans sujet)")}</span>
+      <span class="ret-badge ${retToneOf(t.status)}">${esc(t.status_label || retLabelOf(t.status))}</span></header>
+    <div class="ret-card-meta">
+      ${t.page_path ? `<code class="ret-page">${esc(t.page_path)}</code>` : ""}
+      ${ver ? `<code class="ret-ver">${esc(ver)}${t.version_current ? " ●" : ""}</code>` : ""}
+    </div>
+    <div class="ret-card-foot muted">${esc(t.author_name || "—")} · ${t.messages_count || (t.messages ? t.messages.length : 0)} msg${last ? ` · ${esc(sftpFmtSync(last))}` : ""}</div>
+  </article>`;
+}
+
+// sftpRenderRetourThread : détail d'un fil — messages (+ captures), réponse (commentaire dev) et actions
+// de statut. L'écriture suit la politique PIN du dépôt. Capture chargée à la demande (data URL, via le cœur).
+async function sftpRenderRetourThread(c, slug, id) {
+  const list = el("ret-list"); if (!list) return;
+  list.innerHTML = `<div class="skeleton"></div>`;
+  let t = null;
+  try { t = await App().RetourThread(c.name, id); }
+  catch (e) { if (isLocked(e)) return handleLock(); list.innerHTML = `<div class="callout warn">${esc(cleanErr(e))}</div>`; return; }
+  const ver = t.version_tag || t.version_ref || "";
+  const msgs = (t.messages || []).map((m, i) => `<div class="ret-msg ${m.author_kind === "agent" ? "me" : ""}">
+      <div class="ret-msg-h"><b>${esc(m.author_name || "—")}</b> <span class="ret-kind">${esc(m.author_kind || "")}</span> <span class="muted">${esc(sftpFmtSync(m.created_at))}</span></div>
+      <div class="ret-msg-body">${esc(m.body || "").replace(/\n/g, "<br>")}</div>
+      ${m.image ? `<button class="ret-shot" data-shot="${esc(String(m.id))}" data-i="${i}">${ico("eye", 12)} Voir la capture</button><div class="ret-shot-wrap hidden" id="ret-shot-${i}"></div>` : ""}
+    </div>`).join("");
+  const wlvl = sftpOpLevel(c, "write", "pin");
+  const canWrite = wlvl !== "forbid";
+  const composer = canWrite
+    ? `<div class="ret-reply">
+        <textarea id="ret-reply-body" class="inp ret-ta" rows="3" placeholder="Réponse dev… (Entrée pour une nouvelle ligne)"></textarea>
+        <div class="ret-reply-acts">
+          <button class="btn btn-primary btn-sm" id="ret-send">${ico("upload", 12)} Répondre</button>
+          <button class="btn btn-ghost btn-sm" id="ret-send-resolve">${ico("check", 12)} Répondre et résoudre</button>
+        </div></div>`
+    : `<div class="callout">${ico("lock", 13)} La réponse aux retours est interdite par la politique de ce dépôt.</div>`;
+  const statusActs = canWrite
+    ? `<div class="ret-statusacts"><span class="muted">Statut :</span>
+        ${["en_cours", "resolu", "abandonne"].map((s) => `<button class="btn btn-ghost btn-sm" data-setstatus="${s}"${t.status === s ? " disabled" : ""}>${retLabelOf(s)}</button>`).join("")}</div>`
+    : "";
+  list.innerHTML = `<div class="ret-thread">
+    <div class="ret-thread-top"><button class="btn btn-ghost btn-sm" id="ret-tback">${ico("chevronLeft", 13)} Retour à la liste</button>
+      <span class="ret-badge ${retToneOf(t.status)}">${esc(t.status_label || retLabelOf(t.status))}</span></div>
+    <h3 class="ret-thread-ttl">${esc(t.subject || "(sans sujet)")}</h3>
+    <div class="ret-thread-anchor">${t.page_path ? `<code>${esc(t.page_path)}</code>` : ""}${ver ? ` <code>${esc(ver)}${t.version_current ? " ● courante" : ""}</code>` : ""}${t.author_name ? ` <span class="muted">· ouvert par ${esc(t.author_name)}</span>` : ""}</div>
+    <div class="ret-msgs">${msgs || `<div class="muted">Aucun message.</div>`}</div>
+    ${statusActs}${composer}
+    <div class="inline-error hidden" id="ret-err"></div>
+  </div>`;
+  el("ret-tback").onclick = () => sftpRetoursList(c, slug);
+  list.querySelectorAll("[data-shot]").forEach((b) => b.onclick = async () => {
+    const wrap = el("ret-shot-" + b.dataset.i); if (!wrap) return;
+    if (!wrap.classList.contains("hidden")) { wrap.classList.add("hidden"); return; }
+    wrap.classList.remove("hidden"); wrap.innerHTML = `<span class="muted">Chargement…</span>`;
+    try { const url = await App().RetourImageDataURL(c.name, b.dataset.shot); wrap.innerHTML = `<img class="ret-img" src="${url}" alt="capture du retour">`; }
+    catch (e) { wrap.innerHTML = `<span class="inline-error">${esc(cleanErr(e))}</span>`; }
+  });
+  const fail = (e) => { if (isLocked(e)) return handleLock(); const box = el("ret-err"); if (box) { box.textContent = cleanErr(e); box.classList.remove("hidden"); } };
+  // Changer le statut.
+  list.querySelectorAll("[data-setstatus]").forEach((b) => b.onclick = () => sftpRetourWrite(c, wlvl,
+    `Passer le retour « ${t.subject || id} » à « ${retLabelOf(b.dataset.setstatus)} »`,
+    (pin) => App().RetourSetStatus(c.name, id, b.dataset.setstatus, "", pin),
+    () => { toast("Statut mis à jour", "ok"); sftpRenderRetourThread(c, slug, id); }, fail));
+  // Répondre (+ éventuellement résoudre).
+  const send = (resolve) => {
+    const bodyEl = el("ret-reply-body"); const txt = bodyEl ? bodyEl.value.trim() : "";
+    if (!txt) { fail(new Error("Le commentaire ne peut pas être vide.")); return; }
+    sftpRetourWrite(c, wlvl, `Répondre au retour « ${t.subject || id} »${resolve ? " et le résoudre" : ""}`,
+      (pin) => App().RetourReply(c.name, id, txt, resolve ? "resolu" : "", "", pin),
+      () => { toast(resolve ? "Réponse publiée, retour résolu" : "Réponse publiée", "ok"); sftpRenderRetourThread(c, slug, id); }, fail);
+  };
+  if (el("ret-send")) el("ret-send").onclick = () => send(false);
+  if (el("ret-send-resolve")) el("ret-send-resolve").onclick = () => send(true);
+}
+
+// sftpRetourWrite : exécute une écriture de retour selon la politique PIN du dépôt — « sans PIN » autonome,
+// « PIN » via la fenêtre de confirmation, « interdiction » bloquée en amont (boutons absents).
+function sftpRetourWrite(c, wlvl, reason, run, onOk, onErr) {
+  const go = async (pin) => { try { await run(pin || ""); onOk(); } catch (e) { onErr(e); } };
+  if (wlvl === "forbid") { onErr(new Error("Action interdite par la politique de ce dépôt.")); return; }
+  if (wlvl === "none") return go("");
+  pinConfirm(reason, (pin) => go(pin));
 }

@@ -82,6 +82,10 @@ var opRegistry = map[string]opMeta{
 	// Publier une version de maquette = écriture en ligne, même classe que le dépôt (1.22.14). Le plan
 	// (sftp.version-plan) et l'index (sftp.versions) sont des LECTURES → non classés (défauts).
 	OpSFTPVersion: {write: true, action: config.ActionPush, label: "push"},
+	// Retours clients (1.22.16) : changer un statut / répondre = écriture en ligne, politique PIN de la
+	// connexion (même porte que le dépôt). Les lectures (digest/list/thread/badge/chain) → défauts.
+	OpRetoursStatus: {write: true, action: config.ActionPush, label: "push"},
+	OpRetoursReply:  {write: true, action: config.ActionPush, label: "push"},
 
 	// Non-write mais change l'état git local (nouveau dépôt suivi) → signal de rafraîchissement.
 	OpClone: {mutatesGit: true},

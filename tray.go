@@ -6,6 +6,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -33,6 +34,7 @@ type trayController struct {
 	mu       sync.Mutex
 	unlocked bool
 	twinkle  bool
+	retours  int               // total des retours « nouveau » (1.22.16) : pastille sur le picto
 	paths    map[string]string // nom d'état -> chemin du fichier icône temporaire
 
 	wake chan struct{} // réveille l'animateur sur changement d'état
@@ -86,6 +88,11 @@ func (t *trayController) extractIcons() {
 	for i := 0; i < sparkFrames; i++ {
 		names = append(names, sparkName(i))
 	}
+	// Variantes « pastille de retours » (1.22.16) : badge-1..9 + badge-9plus.
+	for n := 1; n <= 9; n++ {
+		names = append(names, fmt.Sprintf("badge-%d", n))
+	}
+	names = append(names, "badge-9plus")
 	for _, n := range names {
 		b, err := trayIconFS.ReadFile(trayIconDir + "/" + n + trayIconExt)
 		if err != nil {
@@ -99,6 +106,58 @@ func (t *trayController) extractIcons() {
 }
 
 func sparkName(i int) string { return "spark-" + string(rune('0'+i)) }
+
+// badgeName : nom de l'icône résidente portant la pastille de retours (1.22.16). 0 → logo allumé nu ;
+// 1..9 → le nombre dans la bulle ; au-delà → « 9+ ».
+func badgeName(n int) string {
+	switch {
+	case n <= 0:
+		return "unlocked"
+	case n > 9:
+		return "badge-9plus"
+	default:
+		return fmt.Sprintf("badge-%d", n)
+	}
+}
+
+// restingUnlockedIcon : l'icône au repos en session déverrouillée — le logo allumé, ou sa variante à
+// pastille quand des retours « nouveau » attendent (la charge maquette se lit d'un coup d'œil).
+func (t *trayController) restingUnlockedIcon() string {
+	t.mu.Lock()
+	n := t.retours
+	t.mu.Unlock()
+	return badgeName(n)
+}
+
+// setRetours met à jour le total de retours « nouveau » (pastille + infobulle). Appelé par le relais de
+// l'App après chaque rafraîchissement du badge. Réveille l'animateur pour reposer l'icône adéquate.
+func (t *trayController) setRetours(n int) {
+	if n < 0 {
+		n = 0
+	}
+	t.mu.Lock()
+	if t.retours == n {
+		t.mu.Unlock()
+		return
+	}
+	t.retours = n
+	unlocked := t.unlocked
+	t.mu.Unlock()
+	if unlocked {
+		switch {
+		case n <= 0:
+			systray.SetTooltip("SituLab — déverrouillé")
+		case n == 1:
+			systray.SetTooltip("SituLab — 1 retour nouveau")
+		default:
+			systray.SetTooltip(fmt.Sprintf("SituLab — %d retours nouveaux", n))
+		}
+	}
+	select {
+	case t.wake <- struct{}{}:
+	default:
+	}
+}
 
 func (t *trayController) setIcon(name string) {
 	if p, ok := t.paths[name]; ok {
@@ -244,8 +303,8 @@ func (t *trayController) animate() {
 				return
 			}
 		}
-		// Déverrouillé : logo allumé + éclat d'entrée, puis scintillement périodique.
-		t.setIcon("unlocked")
+		// Déverrouillé : logo allumé (ou pastille de retours) + éclat d'entrée, puis scintillement périodique.
+		t.setIcon(t.restingUnlockedIcon())
 		if twinkle {
 			t.playSpark()
 		}
@@ -275,6 +334,6 @@ func (t *trayController) playSpark() {
 		}
 	}
 	if unlocked, _ := t.state(); unlocked {
-		t.setIcon("unlocked")
+		t.setIcon(t.restingUnlockedIcon())
 	}
 }

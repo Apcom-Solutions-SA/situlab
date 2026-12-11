@@ -191,6 +191,26 @@ async function renderMini() {
   const ia = el("mini-agent"); if (ia) ia.onclick = () => openHello();
 
   miniHealth();
+  miniRetours();
+}
+
+// miniRetours : décore la carte « Dépôt WebDAV » du popover d'une pastille de retours « nouveau » (charge
+// maquette). Lit le dernier badge connu (poussé par l'événement « retours:badge »), puis en demande un
+// frais en arrière-plan. Un clic agrandit sur la vue Dépôt WebDAV.
+function decorateMiniRetours() {
+  const b = state.retoursBadge;
+  const card = el("mini") ? el("mini").querySelector('.mini-card2[data-view="sftp"]') : null;
+  if (!card) return;
+  let dot = card.querySelector(".mini-ret-dot");
+  const n = (b && b.nouveau) || 0;
+  if (n <= 0) { if (dot) dot.remove(); return; }
+  if (!dot) { dot = document.createElement("span"); dot.className = "mini-ret-dot"; card.appendChild(dot); }
+  dot.textContent = n > 9 ? "9+" : String(n);
+  dot.title = n + " retour" + (n > 1 ? "s" : "") + " nouveau" + (n > 1 ? "x" : "");
+}
+async function miniRetours() {
+  decorateMiniRetours();
+  try { const b = await App().RetoursBadge(); state.retoursBadge = b; decorateMiniRetours(); } catch (_) {}
 }
 
 // miniSetupState : état de la mise en route pour la mini-vue. Réutilise le calcul de l'app (state.setup via
@@ -253,6 +273,13 @@ async function trayBoot() {
     window.runtime.EventsOn("session:lock-changed", (u) => {
       updateLockPill(!!u);
       if (document.body.classList.contains("mini")) renderMini();
+    });
+  } catch (_) {}
+  // Pastille de retours (1.22.16) : le cœur pousse le total « nouveau » ; on rafraîchit la décoration.
+  try {
+    window.runtime.EventsOn("retours:badge", (b) => {
+      state.retoursBadge = b;
+      if (document.body.classList.contains("mini")) decorateMiniRetours();
     });
   } catch (_) {}
   // Comportement popover : se replier en tiroir quand la fenêtre perd VRAIMENT le focus, en mode mini.

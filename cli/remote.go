@@ -775,6 +775,50 @@ func (r *remote) SFTPGitLinks() ([]core.SFTPGitLink, error) {
 	return x, err
 }
 
+// --- Retours clients de maquette (1.22.16) ---
+
+func (r *remote) RetoursDigest(conn string) (*core.RetoursDigest, error) {
+	var d core.RetoursDigest
+	err := r.call(daemon.OpRetoursDigest, daemon.Args{SFTP: conn}, &d)
+	return &d, err
+}
+
+func (r *remote) RetoursThreads(conn, slug, status, since string) (*core.RetoursThreads, error) {
+	var t core.RetoursThreads
+	err := r.call(daemon.OpRetoursList, daemon.Args{SFTP: conn, Slug: slug, State: status, Since: since}, &t)
+	return &t, err
+}
+
+func (r *remote) RetourThread(conn, id string) (*core.RetourThread, error) {
+	var t core.RetourThread
+	err := r.call(daemon.OpRetoursThread, daemon.Args{SFTP: conn, Thread: id}, &t)
+	return &t, err
+}
+
+func (r *remote) RetoursBadge() (*core.RetoursBadge, error) {
+	var b core.RetoursBadge
+	err := r.call(daemon.OpRetoursBadge, daemon.Args{}, &b)
+	return &b, err
+}
+
+func (r *remote) WebDAVChain(conn, slug string) (*core.WebDAVChain, error) {
+	var c core.WebDAVChain
+	err := r.call(daemon.OpRetoursChain, daemon.Args{SFTP: conn, Slug: slug}, &c)
+	return &c, err
+}
+
+func (r *remote) RetourSetStatus(conn, id, status, author string) (*core.RetourThread, error) {
+	var t core.RetourThread
+	err := r.call(daemon.OpRetoursStatus, daemon.Args{SFTP: conn, Thread: id, State: status, Author: author}, &t)
+	return &t, err
+}
+
+func (r *remote) RetourReply(conn, id, body, status, author string) (*core.RetourThread, error) {
+	var t core.RetourThread
+	err := r.call(daemon.OpRetoursReply, daemon.Args{SFTP: conn, Thread: id, Body: body, State: status, Author: author}, &t)
+	return &t, err
+}
+
 // --- Sauvegardes git → cloud (v1.10) ---
 
 func (r *remote) Backups() ([]config.BackupPlan, error) {

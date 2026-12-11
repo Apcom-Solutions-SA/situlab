@@ -269,6 +269,7 @@ type ProjectLightView struct {
 	KernelRun        string             `json:"kernel_run"`           // fichier d'ouverture du KERNEL (si désigné), chemin relatif
 	KernelSpokesFile string             `json:"kernel_spokes_file"`   // fichier de gestion des spokes du KERNEL (procédure de consolidation), chemin relatif
 	SpokeRun         string             `json:"spoke_run"`            // fichier run du spoke (si désigné), chemin relatif
+	SpokeRef         string             `json:"spoke_ref,omitempty"`  // spoke RÉFÉRENT désigné pour ce dépôt (1.22.16), nom ; "" = aucun
 	Corpus           []CorpusLinkView   `json:"corpus,omitempty"`     // mapping CORPUS↔dépôt (v1.18.2), chemins filtrés à la frontière agent
 	WebDAV           []ProjectWebDAVPub `json:"webdav,omitempty"`     // publications WebDAV de l'atelier (v1.22.10, rempli par la carte AGENT, pas la fenêtre)
 }
@@ -394,6 +395,7 @@ func (s *Service) ProjectsLight() []ProjectLightView {
 			Tags:     tags,
 			Atelier:  RepoLine{Instance: p.Atelier.Instance, Owner: p.Atelier.Owner, Repo: p.Atelier.Repo},
 			Vitrines: len(p.Productions),
+			SpokeRef: p.SpokeRef,
 		}
 		if colors := tagColorsFor(tags, tagColor); len(colors) > 0 {
 			v.TagColors = colors

@@ -70,6 +70,10 @@ type Args struct {
 	OnExist    string `json:"on_exist,omitempty"`   // sftp.deposit : newer | overwrite | skip
 	RemoteDir  string `json:"remote_dir,omitempty"` // sftp.deposit : dossier distant de destination
 	Slug       string `json:"slug,omitempty"`       // sftp.version : identifiant du projet (lab.apcom)
+	// Retours clients de maquette (1.22.16)
+	Thread string `json:"thread,omitempty"` // retours.* : identifiant du fil de retour
+	Author string `json:"author,omitempty"` // retours.status/reply : auteur affiché (optionnel, ex. « Agent Concordance »)
+	Since  string `json:"since,omitempty"`  // retours.list : filtre date (ISO 8601)
 }
 
 // Status est l'état renvoyé par OpStatus.

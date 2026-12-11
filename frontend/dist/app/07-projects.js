@@ -1567,6 +1567,7 @@ async function renderProject(name) {
       <div><button class="btn btn-ghost btn-sm" id="proj-back">‹ Dépôts git</button>
       <div class="view-title view-title-stacked">${esc(name)}</div></div></div>
     <div id="proj-board"><div class="skeleton"></div></div>
+    <div id="proj-spokeref" class="pcx-spokeref"></div>
     <div id="proj-constell-sec" class="pcx-section hidden">
       <div class="pcx-section-head" id="proj-constell-head"></div>
       <div id="proj-constell"></div>
@@ -1576,6 +1577,7 @@ async function renderProject(name) {
       <div id="proj-corpus"><div class="skeleton"></div></div>
     </div>`;
   el("proj-back").onclick = () => { state.view = "projects"; render(); };
+  renderSpokeRefBar(name); // 1.22.16 : spoke référent de CE dépôt (maillon git→spoke de la chaîne WebDAV)
   renderProjectConstellation(name); // boucle KERNEL<->SPOKE : spokes reliés (si KERNEL) ou KERNEL relié (si SPOKE)
   // Accordéons (P4) : chaque panneau se replie, état mémorisé par poste. CORPUS ouvert par défaut.
   document.querySelectorAll(".gp-acc").forEach((h) => {
@@ -1625,6 +1627,40 @@ async function renderProject(name) {
       })
       .catch(() => {});
   }
+}
+
+// renderSpokeRefBar : désigner le SPOKE RÉFÉRENT de ce dépôt git (1.22.16, Feature C). C'est le maillon
+// « dépôt git → spoke » de la chaîne de contexte « maquette WebDAV → dépôt git → spoke » : un agent lancé
+// sur une maquette ouvre d'abord ce spoke (sa procédure de lancement) pour se contextualiser. Écriture de
+// config locale (sans PIN, comme Modifier) ; visible aussi en sens inverse dans la vue SPOKES.
+async function renderSpokeRefBar(name) {
+  const host = el("proj-spokeref"); if (!host) return;
+  let spokes = [], cur = "";
+  try {
+    const sp = (await App().Spokes()) || [];
+    spokes = sp.map((s) => s && s.name).filter(Boolean);
+    const rows = (await App().ProjectsLight()) || [];
+    const me = rows.find((p) => p.name === name);
+    cur = (me && me.spoke_ref) || "";
+  } catch (e) { if (isLocked(e)) return; }
+  if (!spokes.length && !cur) { host.innerHTML = ""; return; }
+  const opts = [`<option value="">— aucun —</option>`]
+    .concat(spokes.map((s) => `<option value="${esc(s)}"${s === cur ? " selected" : ""}>${esc(s)}</option>`));
+  if (cur && !spokes.includes(cur)) opts.push(`<option value="${esc(cur)}" selected>${esc(cur)} (absent)</option>`);
+  host.innerHTML = `<div class="spokeref-bar">
+      <span class="spokeref-ic" aria-hidden="true">${NAV_ICO.spokes}</span>
+      <span class="spokeref-lbl">Spoke référent</span>
+      <select class="inp spokeref-sel" id="spokeref-sel" title="Spoke à ouvrir en premier quand on travaille sur ce dépôt (chaîne WebDAV → git → spoke)">${opts.join("")}</select>
+      <span class="spokeref-hint muted">${cur ? "maillon de la chaîne WebDAV → git → spoke" : "aucun maillon spoke pour ce dépôt"}</span>
+    </div>`;
+  const sel = el("spokeref-sel");
+  if (sel) sel.onchange = async () => {
+    try {
+      await App().SetProjectSpoke(name, sel.value);
+      toast(sel.value ? "Spoke référent : " + sel.value : "Spoke référent retiré", "ok");
+      renderSpokeRefBar(name);
+    } catch (e) { if (isLocked(e)) return handleLock(); toast(cleanErr(e), "err"); sel.value = cur; }
+  };
 }
 
 // reloadProjectGit : recharge l'affichage git d'un projet APRÈS un geste local (créer/basculer/

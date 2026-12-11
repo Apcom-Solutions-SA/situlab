@@ -34,6 +34,10 @@ type Project struct {
 	Atelier     RepoRef          `json:"atelier"`
 	Productions []RepoRef        `json:"productions"` // vitrines (production) ; peut être vide
 	Promotions  map[string]Promo `json:"promotions,omitempty"`
+	// SpokeRef : nom du SPOKE RÉFÉRENT de ce dépôt (1.22.16). Ferme la boucle « projet WebDAV → dépôt git
+	// → spoke » : un agent qui travaille sur une maquette sait quel spoke ouvrir (sa procédure de lancement)
+	// pour se contextualiser. Simple POINTEUR projet→spoke (désignation FENÊTRE) ; HORS SecurityDigest.
+	SpokeRef string `json:"spoke_ref,omitempty"`
 	// Corpus : fichiers/dossiers de clouds CORPUS reliés à ce projet (mémoire situative, v1.18.2).
 	// Simple POINTEUR projet→(cloud, chemins) : ne décide d'AUCUN droit (l'accès IA reste décidé par
 	// FileCloud.AllowedDirs/DeniedDirs). HORS SecurityDigest.
@@ -269,4 +273,15 @@ func (c *Config) FindProject(name string) *Project {
 		}
 	}
 	return nil
+}
+
+// SetProjectSpoke désigne (ou retire, spoke vide) le spoke référent d'un projet. Renvoie vrai si le projet
+// existe. Désignation réservée à la FENÊTRE (comme la désignation des spokes eux-mêmes).
+func (c *Config) SetProjectSpoke(name, spoke string) bool {
+	p := c.FindProject(name)
+	if p == nil {
+		return false
+	}
+	p.SpokeRef = strings.TrimSpace(spoke)
+	return true
 }

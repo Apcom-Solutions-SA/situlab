@@ -113,6 +113,9 @@ func (a *App) startup(ctx context.Context) {
 		if a.tray != nil {
 			a.tray.setUnlocked(unlocked)
 		}
+		if unlocked {
+			go a.refreshRetoursBadge() // charge maquette : pastille de retours dès l'ouverture de session
+		}
 	})
 	// Cette fenêtre est aussi le DÉMON résident : elle sert les commandes CLI et détient
 	// la session. La modale PIN surgit ici quand une opération l'exige.
@@ -126,6 +129,11 @@ func (a *App) startup(ctx context.Context) {
 		a.tray = newTray(a)
 		a.tray.run()
 	}
+
+	// Pastille de retours « nouveau » (1.22.16) : rafraîchie en fond tant que l'utilitaire vit, et dès
+	// maintenant si la session est déjà ouverte (démarrage replié en tiroir, session restaurée).
+	go a.retoursBadgeLoop()
+	go a.refreshRetoursBadge()
 }
 
 // startDaemon démarre le serveur IPC, sauf si un démon tourne déjà (autre fenêtre ouverte).

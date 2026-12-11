@@ -338,6 +338,43 @@ function targetedPromptText(kind, exe, docPath, targets) {
   ].join("\n");
 }
 
+// webdavPromptText : message TÉLÉDIRIGÉ pour travailler sur un projet WebDAV (1.22.16). Il remet à l'agent
+// la CHAÎNE de contexte « projet WebDAV → dépôt git → spoke référent » : il ouvre d'abord le spoke (sa
+// procédure de lancement) pour se contextualiser, puis il se branche sur les fonctions WebDAV/retours de
+// SituLab. wd = {conn, slug, name, git} ; chain = WebDAVChain du cœur (maillons résolus, best-effort).
+function webdavPromptText(kind, exe, docPath, wd, chain) {
+  exe = exe || "situlab";
+  const isMcp = kind === "mcp";
+  const name = (wd && (wd.name || wd.slug)) || "ce projet";
+  const git = (chain && chain.git_url) || (wd && wd.git) || "";
+  const spoke = chain && chain.spoke ? chain.spoke : "";
+  const spokeRun = chain && chain.spoke_run ? chain.spoke_run : "";
+  const acces = isMcp
+    ? "Tu me pilotes SituLab par les outils MCP « situlab » : lectures libres, toute écriture distante passe par mon PIN sur le poste."
+    : `SituLab est ici : "${exe}". Appelle-le par ce chemin complet. Toute écriture distante passe par mon PIN sur le poste.`;
+  const fiche = docPath ? `Lis d'abord ma fiche de collaboration : "${docPath}".` : "Lis d'abord le fichier AGENTS.md près de mes dépôts.";
+  const lines = [
+    "On travaille ensemble avec SituLab, mon utilitaire git : tu prépares, je garde la main (PIN quand il le faut).",
+    "",
+    acces,
+    fiche,
+    "",
+    `On bosse sur la maquette WebDAV « ${name} » (dépôt « ${(wd && wd.conn) || ""} »${wd && wd.dir ? `, dossier ${wd.dir}` : ""}).`,
+  ];
+  if (git) lines.push(`Elle est publiée depuis le dépôt git ${git}.`);
+  if (spoke) {
+    lines.push(isMcp
+      ? `Ce dépôt a pour spoke référent ${spoke} : ouvre-le d'abord (outil spoke)${spokeRun ? `, lis son fichier de lancement (${spokeRun})` : ""} et suis-le pour te contextualiser.`
+      : `Ce dépôt a pour spoke référent ${spoke} : ouvre-le d'abord « ${exe} spoke open ${spoke} »${spokeRun ? `, lis son fichier de lancement (${spokeRun})` : ""} et suis-le pour te contextualiser.`);
+  } else {
+    lines.push("(Aucun spoke référent désigné pour ce dépôt : tu peux m'en proposer un, je le désignerai côté fenêtre.)");
+  }
+  lines.push(isMcp
+    ? `Puis branche-toi sur les retours clients et les fonctions WebDAV (outils retours_scan / retours_list / retours_chain / sftp_mapping) pour organiser les mises à jour de maquette à partir des retours « ${wd ? wd.slug : ""} ».`
+    : `Puis branche-toi sur les retours clients et les fonctions WebDAV (« ${exe} retours scan », « ${exe} retours list ${wd ? wd.slug : "<slug>"} », « ${exe} retours chain ${wd ? wd.slug : "<slug>"} », « ${exe} sftp mapping ») pour organiser les mises à jour de maquette à partir des retours.`);
+  return lines.join("\n");
+}
+
 // aiHelloModal : au clic sur « Dire bonjour » (bouton de la page Agent IA OU pastille de la nav,
 // 1.21.1, besoin #1+#2), on n'impose plus le message de base : une modale propose soit un prompt
 // GLOBAL (rien ouvrir, l'existant), soit une ou plusieurs OUVERTURES ciblées (KERNEL/spokes qui ont
@@ -390,33 +427,62 @@ async function aiHelloModal(kind) {
      </div>`;
   }).join("");
 
-  const modeCard = (mode, icoName, title, sub, on, off) =>
-    `<button type="button" class="hello-mode${on ? " on" : ""}${off ? " off" : ""}" data-mode="${mode}" aria-pressed="${on ? "true" : "false"}"${off ? " disabled" : ""}>
-       <span class="hm-ic" aria-hidden="true">${ico(icoName, 18)}</span>
-       <span class="hm-txt"><b>${title}</b><small>${sub}</small></span>
-       <span class="hm-radio" aria-hidden="true"></span>
-     </button>`;
+  // Projets WebDAV (1.22.16) : agrégés sur toutes les connexions (mapping lab = dossier ↔ dépôt git).
+  // Chacun ouvre un prompt chaîné « projet WebDAV → dépôt git → spoke référent ». Best-effort.
+  let webdav = [];
+  try {
+    const conns = (await App().SFTPConns()) || [];
+    for (const cc of conns) {
+      const m = await App().SFTPGitMapping(cc.name).catch(() => null);
+      if (m && m.supported && Array.isArray(m.projects)) {
+        m.projects.forEach((p) => { if (p.slug) webdav.push({ conn: cc.name, slug: p.slug, name: p.name || p.slug, git: p.git_url || "", dir: p.dir || "" }); });
+      }
+    }
+  } catch (e) {}
+  const wdChips = webdav.map((p, i) =>
+    `<button type="button" class="hello-chip wd" data-wd="${i}" aria-pressed="false">
+       <span class="hc-check" aria-hidden="true">${ico("check", 13)}</span>
+       <span class="hc-ic" aria-hidden="true">${ico("upload", 15)}</span>
+       <span class="hc-nn"><span class="hc-n">${esc(p.name)}</span><span class="hc-why">${esc(p.conn)}${p.git ? " · relié à git" : ""}</span></span>
+       <span class="hc-k">WEBDAV</span>
+     </button>`).join("");
+
+  // Panneaux des 3 onglets. L'onglet actif est peint dans #hello-pane ; les sélections vivent hors du DOM.
+  const paneGlobal = `<div class="hello-pane-in"><p class="hello-q">${ico("chat", 14)} Un message d'ouverture <b>ouvert</b> : l'agent lit votre fiche, liste vos KERNEL et spokes, et vous propose quoi ouvrir. Rien à sélectionner.</p></div>`;
+  const paneOpen = `<div class="hello-pane-in">
+      <input id="hello-search" class="inp hello-search" placeholder="Rechercher un KERNEL ou un spoke…" autocomplete="off" />
+      <div class="hello-tgts-h"><span>Cibles · ${targets.length}</span><span class="hello-count" id="hello-count">0 sélectionnée</span></div>
+      <div class="hello-gridwrap"><div class="hello-grid">${chips || `<div class="muted" style="padding:8px">Aucun KERNEL ni spoke désigné.</div>`}</div></div>
+      ${hasDisabled ? `<p class="hello-hint">Une cible sans fichier de lancement n'est pas ouvrable — liez-en un depuis la cible, ou dans KERNEL/SPOKES ▸ Modifier.</p>` : ""}
+    </div>`;
+  const paneWebdav = `<div class="hello-pane-in">
+      <input id="hello-search" class="inp hello-search" placeholder="Rechercher une maquette WebDAV…" autocomplete="off" />
+      <p class="hello-q sub">${ico("upload", 13)} Lancez un job sur une maquette : le prompt chaîne <b>projet WebDAV → dépôt git → spoke référent</b> pour contextualiser l'agent.</p>
+      <div class="hello-gridwrap"><div class="hello-grid">${wdChips || `<div class="muted" style="padding:8px">Aucun dépôt WebDAV mappé. Connectez-en un (Réglages ▸ Connexions WebDAV).</div>`}</div></div>
+    </div>`;
 
   const body = `<div class="hello">
     <div class="hello-eyebrow">Message de présentation</div>
-    <p class="hello-q">Que voulez-vous remettre à votre agent&nbsp;?</p>
-    <div class="hello-modes">
-      ${modeCard("global", "chat", "Prompt global", "Il lit la fiche, liste KERNEL et spokes et vous propose quoi ouvrir.", true, false)}
-      ${modeCard("open", "rocket", "Lancer une ou des ouvertures", hasTargets ? "Un prompt qui ouvre directement les cibles choisies." : "Aucune cible avec fichier de lancement.", false, !hasTargets)}
+    <div class="seg hello-tabs" id="hello-tabs" role="tablist">
+      <button type="button" data-tab="global" class="on">${ico("chat", 13)} Prompt global</button>
+      <button type="button" data-tab="open">${ico("rocket", 13)} Lancer une ouverture</button>
+      <button type="button" data-tab="webdav">${ico("upload", 13)} WebDAV</button>
     </div>
-    <div id="hello-tgts" class="hello-tgts" hidden>
-      <div class="hello-tgts-h"><span>Cibles à ouvrir · ${targets.length}</span><span class="hello-count" id="hello-count">0 sélectionnée</span></div>
-      <div class="hello-gridwrap"><div class="hello-grid">${chips}</div></div>
-      ${hasDisabled ? `<p class="hello-hint">Une cible sans fichier de lancement n'est pas ouvrable — liez-en un depuis la cible, ou dans KERNEL/SPOKES ▸ Modifier.</p>` : ""}
-    </div>
+    <div id="hello-pane" class="hello-pane">${paneGlobal}</div>
   </div>`;
 
-  let mode = "global";
+  let tab = "global";
   openModal("Dire bonjour à mon agent", body, async () => {
-    if (mode === "open") {
-      const chosen = Array.from(document.querySelectorAll(".hello-chip.on")).map((c) => targets[+c.dataset.i]);
+    if (tab === "open") {
+      const chosen = Array.from(document.querySelectorAll(".hello-chip.on")).map((c) => targets[+c.dataset.i]).filter(Boolean);
       if (!chosen.length) { toast("Choisissez au moins une cible à ouvrir", "err"); return; }
       await copyPrompt(targetedPromptText(kind, exe, docPath, chosen), { close: true, title: "Message d'ouverture" });
+    } else if (tab === "webdav") {
+      const sel = document.querySelector(".hello-chip.wd.on");
+      if (!sel) { toast("Choisissez une maquette WebDAV", "err"); return; }
+      const wd = webdav[+sel.dataset.wd];
+      let chain = null; try { chain = await App().WebDAVChain(wd.conn, wd.slug); } catch (e) { if (isLocked(e)) return handleLock(); }
+      await copyPrompt(webdavPromptText(kind, exe, docPath, wd, chain), { close: true, title: "Message WebDAV" });
     } else {
       await copyPrompt(firstPromptText(kind, exe, docPath), { close: true, title: "Message de présentation" });
     }
@@ -425,43 +491,13 @@ async function aiHelloModal(kind) {
   if (card) card.classList.add("hello-card");
   if (el("modal-ok")) el("modal-ok").textContent = "Copier le message";
 
-  const countBox = el("hello-count");
   const refreshCount = () => {
-    const n = document.querySelectorAll(".hello-chip.on").length;
-    if (countBox) countBox.textContent = n === 0 ? "0 sélectionnée" : n + (n > 1 ? " sélectionnées" : " sélectionnée");
+    const box = el("hello-count"); if (!box) return;
+    const n = document.querySelectorAll(".hello-chip.on:not(.wd)").length;
+    box.textContent = n === 0 ? "0 sélectionnée" : n + (n > 1 ? " sélectionnées" : " sélectionnée");
   };
-  // Affordance de défilement (1.21.3) : la grille des cibles est plafonnée (max-height). Quand des cibles
-  // restent sous le pli (vécu avec KERNEL-AGRI, 11ᵉ cible masquée derrière une barre de défilement discrète),
-  // on révèle un dégradé en bas pour signaler qu'il y a une suite, retiré une fois tout en bas. Comme la
-  // grille est cachée tant qu'on n'est pas en mode « open », on recalcule à sa révélation (rAF ci-dessous).
-  const gw = document.querySelector(".hello-gridwrap");
-  const grid = gw ? gw.querySelector(".hello-grid") : null;
-  const refreshFade = () => {
-    if (!gw || !grid) return;
-    gw.classList.toggle("has-more", grid.scrollTop + grid.clientHeight < grid.scrollHeight - 1);
-  };
-  if (grid) grid.addEventListener("scroll", refreshFade);
-  // Sélection d'un mode : bascule les cartes + dévoile la grille de cibles pour « open ».
-  document.querySelectorAll(".hello-mode").forEach((b) => {
-    b.onclick = () => {
-      if (b.disabled) return;
-      mode = b.dataset.mode;
-      document.querySelectorAll(".hello-mode").forEach((x) => {
-        const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-pressed", on ? "true" : "false");
-      });
-      if (el("hello-tgts")) el("hello-tgts").hidden = mode !== "open";
-      if (mode === "open") requestAnimationFrame(refreshFade);
-    };
-  });
-  // Sélection d'une cible : toute la puce bascule son état.
-  document.querySelectorAll(".hello-chip").forEach((c) => {
-    c.onclick = () => {
-      if (c.classList.contains("off")) return; // cible sans fichier de lancement : non sélectionnable
-      const on = c.classList.toggle("on"); c.setAttribute("aria-pressed", on ? "true" : "false"); refreshCount();
-    };
-  });
-  // Invite « en lier un » sur une cible sans fichier de lancement : ouvre le sélecteur d'arbre pour CE
-  // dépôt, puis revient sur « Dire bonjour » — la cible fraîchement liée y devient alors ouvrable.
+
+  // linkRunFile : lier un fichier de lancement à une cible qui n'en a pas (puis réafficher le lanceur).
   const linkRunFile = (t) => {
     if (!t || !t.path) { toast("Chemin local de la cible inconnu", "err"); return; }
     runFileModal(t.path, "", async (f) => {
@@ -472,11 +508,50 @@ async function aiHelloModal(kind) {
           toast("Fichier de lancement défini", "ok");
         } catch (e) { if (isLocked(e)) return handleLock(); toast(cleanErr(e), "err"); }
       }
-      aiHelloModal(kind); // réaffiche « Dire bonjour » avec la cible désormais ouvrable
+      aiHelloModal(kind);
     }, `Fichier de lancement — ${t.name}`);
   };
-  document.querySelectorAll(".hc-link").forEach((b) => {
-    b.onclick = (ev) => { ev.stopPropagation(); linkRunFile(targets[+b.dataset.link]); };
+
+  // mountPane : (ré)installe les handlers du panneau courant (chips, recherche, run-file).
+  const mountPane = () => {
+    const search = el("hello-search");
+    if (search) search.oninput = () => {
+      const q = search.value.trim().toLowerCase();
+      document.querySelectorAll("#hello-pane .hello-chip").forEach((c) => {
+        const n = (c.querySelector(".hc-n") || {}).textContent || "";
+        c.classList.toggle("filtered", q !== "" && n.toLowerCase().indexOf(q) < 0);
+      });
+    };
+    document.querySelectorAll("#hello-pane .hello-chip").forEach((c) => {
+      c.onclick = () => {
+        if (c.classList.contains("off")) return;
+        if (c.classList.contains("wd")) {
+          const was = c.classList.contains("on");
+          document.querySelectorAll(".hello-chip.wd").forEach((x) => { x.classList.remove("on"); x.setAttribute("aria-pressed", "false"); });
+          c.classList.toggle("on", !was); c.setAttribute("aria-pressed", String(!was));
+          return;
+        }
+        const on = c.classList.toggle("on"); c.setAttribute("aria-pressed", on ? "true" : "false"); refreshCount();
+      };
+    });
+    document.querySelectorAll("#hello-pane .hc-link").forEach((b) => {
+      b.onclick = (ev) => { ev.stopPropagation(); linkRunFile(targets[+b.dataset.link]); };
+    });
+    refreshCount();
+  };
+  mountPane();
+
+  // Bascule d'onglet : repeint le panneau et réinstalle ses handlers (les sélections persistent dans le DOM
+  // caché ? non : chaque panneau est reconstruit, donc la sélection vit le temps de l'onglet — cohérent avec
+  // « un job à la fois »). Le prompt global, lui, n'a rien à sélectionner.
+  document.querySelectorAll("#hello-tabs [data-tab]").forEach((b) => {
+    b.onclick = () => {
+      tab = b.dataset.tab;
+      document.querySelectorAll("#hello-tabs [data-tab]").forEach((x) => x.classList.toggle("on", x === b));
+      const pane = el("hello-pane");
+      if (pane) pane.innerHTML = tab === "open" ? paneOpen : tab === "webdav" ? paneWebdav : paneGlobal;
+      mountPane();
+    };
   });
 }
 
