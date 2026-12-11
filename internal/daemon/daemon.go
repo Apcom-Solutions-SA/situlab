@@ -802,7 +802,7 @@ func (d *Daemon) dispatch(op string, a Args) (any, error) {
 	case OpRetoursReply:
 		reason := "Autoriser la réponse au retour « " + a.Thread + " » sur « " + a.SFTP + " »"
 		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
-			return d.svc.RetourReply(a.SFTP, a.Thread, a.Body, a.State, a.Author, pin)
+			return d.svc.RetourReply(a.SFTP, a.Thread, a.Body, a.State, a.Author, a.Version, pin)
 		})
 
 	default:

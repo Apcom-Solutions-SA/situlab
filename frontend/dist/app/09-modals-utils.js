@@ -507,6 +507,9 @@ function pinFlowHTML(action, detail) {
   return "";
 }
 
+// Largeur du popover mini quand il porte la demande de PIN (1.22.18) : un peu plus large que le mini
+// nominal (380) pour un rendu confortable, sans passer en plein écran.
+const PIN_MINI_W = 440;
 function pinRequestModal(reason, detail, action, intent, deadlineMs) {
   // Le démon ré-émet "situlab:pin-request" jusqu'à réponse (fiabilité au démarrage à froid) : si la
   // fenêtre est déjà ouverte, on ignore la ré-émission (ne pas rouvrir ni vider la saisie en cours).
@@ -579,6 +582,10 @@ function pinRequestModal(reason, detail, action, intent, deadlineMs) {
     }
   });
   ci = codeInput(el("pin-input"), true, () => modalOk(), true); // validation auto dès 6 chiffres
+  // Repli propre (1.22.18) : en mode mini, le popover épouse la hauteur de la modale PIN → aucun scroll
+  // vertical ; en grand, no-op (la fenêtre centrée l'affiche telle quelle). La taille nominale revient à la
+  // fermeture — Valider / Refuser / fond / Échap passent tous par closeModal, observé par le helper.
+  try { if (typeof fitMiniToModal === "function") fitMiniToModal(PIN_MINI_W); } catch (e) {}
   if (isDel && el("modal-ok")) el("modal-ok").classList.add("danger-btn"); // bouton de confirmation rouge pour une suppression
   // Refuser / fond / Échap : prévenir le démon tout de suite (sinon il attend le TTL complet).
   const refuse = () => { if (pinTimer) { clearInterval(pinTimer); pinTimer = null; } pinModalOpen = false; try { App().CancelPIN(); } catch (e) {} closeModal(); };

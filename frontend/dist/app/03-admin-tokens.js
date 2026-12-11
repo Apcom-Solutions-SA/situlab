@@ -338,10 +338,12 @@ function targetedPromptText(kind, exe, docPath, targets) {
   ].join("\n");
 }
 
-// webdavPromptText : message TÉLÉDIRIGÉ pour travailler sur un projet WebDAV (1.22.16). Il remet à l'agent
-// la CHAÎNE de contexte « projet WebDAV → dépôt git → spoke référent » : il ouvre d'abord le spoke (sa
-// procédure de lancement) pour se contextualiser, puis il se branche sur les fonctions WebDAV/retours de
-// SituLab. wd = {conn, slug, name, git} ; chain = WebDAVChain du cœur (maillons résolus, best-effort).
+// webdavPromptText : message de CONTEXTUALISATION pour une maquette WebDAV (1.22.16, élargi 1.22.18). Il remet
+// à l'agent la CHAÎNE « maquette WebDAV → dépôt git → spoke référent » : il ouvre d'abord le spoke pour se
+// contextualiser, prend connaissance de l'archi WebDAV (retours clients + versions publiées), fait un tour
+// LARGE (retours nouveaux ET derniers traités, dernières versions) — PUIS demande le job du jour (traitement
+// de retour OU dev logiciel lié, souvent le même spoke), sans l'orienter d'avance. wd = {conn, slug, name,
+// git} ; chain = WebDAVChain du cœur (maillons résolus, best-effort).
 function webdavPromptText(kind, exe, docPath, wd, chain) {
   exe = exe || "situlab";
   const isMcp = kind === "mcp";
@@ -359,7 +361,7 @@ function webdavPromptText(kind, exe, docPath, wd, chain) {
     acces,
     fiche,
     "",
-    `On bosse sur la maquette WebDAV « ${name} » (dépôt « ${(wd && wd.conn) || ""} »${wd && wd.dir ? `, dossier ${wd.dir}` : ""}).`,
+    `Contexte du jour : la maquette WebDAV « ${name} » (dépôt « ${(wd && wd.conn) || ""} »${wd && wd.dir ? `, dossier ${wd.dir}` : ""}).`,
   ];
   if (git) lines.push(`Elle est publiée depuis le dépôt git ${git}.`);
   if (spoke) {
@@ -369,9 +371,20 @@ function webdavPromptText(kind, exe, docPath, wd, chain) {
   } else {
     lines.push("(Aucun spoke référent désigné pour ce dépôt : tu peux m'en proposer un, je le désignerai côté fenêtre.)");
   }
-  lines.push(isMcp
-    ? `Puis branche-toi sur les retours clients et les fonctions WebDAV (outils retours_scan / retours_list / retours_chain / sftp_mapping) pour organiser les mises à jour de maquette à partir des retours « ${wd ? wd.slug : ""} ».`
-    : `Puis branche-toi sur les retours clients et les fonctions WebDAV (« ${exe} retours scan », « ${exe} retours list ${wd ? wd.slug : "<slug>"} », « ${exe} retours chain ${wd ? wd.slug : "<slug>"} », « ${exe} sftp mapping ») pour organiser les mises à jour de maquette à partir des retours.`);
+  const slug = (wd && wd.slug) || "<slug>";
+  lines.push("");
+  lines.push("Le dépôt WebDAV (lab.apcom) porte les retours clients — un fil par page et par version : statut, réponses, captures, parfois un tracé du client sur la zone visée — et les versions publiées de la maquette. SituLab relie maquette → dépôt git → spoke.");
+  lines.push("");
+  lines.push("Fais le tour avant de décider :");
+  if (isMcp) {
+    lines.push(`- retours_scan ; retours_list "${slug}" status=nouveau (retours nouveaux) puis status=resolu (derniers traités).`);
+    lines.push(`- sftp_versions "${slug}" (dernières versions publiées) ; retours_chain "${slug}" et sftp_mapping (chaîne maquette → git → spoke).`);
+  } else {
+    lines.push(`- « ${exe} retours scan » ; « ${exe} retours list ${slug} --status nouveau » (nouveaux) puis « --status resolu » (derniers traités).`);
+    lines.push(`- « ${exe} sftp versions ${slug} » (dernières versions) ; « ${exe} retours chain ${slug} » et « ${exe} sftp mapping » (chaîne maquette → git → spoke).`);
+  }
+  lines.push("");
+  lines.push("Puis demande-moi le job du jour sur cette maquette — traitement de retours, ou dev logiciel lié (souvent le même spoke). N'oriente rien avant ma réponse.");
   return lines.join("\n");
 }
 

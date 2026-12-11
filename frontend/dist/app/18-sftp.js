@@ -746,6 +746,7 @@ const RET_STATUS = [
   { k: "", label: "Tous", tone: "all" },
   { k: "nouveau", label: "Nouveau", tone: "new" },
   { k: "en_cours", label: "En cours", tone: "prog" },
+  { k: "en_attente", label: "En attente", tone: "wait" },
   { k: "resolu", label: "Résolu", tone: "done" },
   { k: "abandonne", label: "Abandonné", tone: "drop" },
 ];
@@ -798,6 +799,7 @@ async function sftpRenderRetours(c) {
       <div class="ret-metric big"><span class="ret-m-n">${k.ouverts || 0}</span><span class="ret-m-l">ouvert${(k.ouverts || 0) > 1 ? "s" : ""}</span></div>
       <div class="ret-metric new"><span class="ret-m-n">${k.nouveau || 0}</span><span class="ret-m-l">nouveau</span></div>
       <div class="ret-metric prog"><span class="ret-m-n">${k.en_cours || 0}</span><span class="ret-m-l">en cours</span></div>
+      <div class="ret-metric wait"><span class="ret-m-n">${k.en_attente || 0}</span><span class="ret-m-l">en attente</span></div>
       <div class="ret-metric done"><span class="ret-m-n">${k.resolu || 0}</span><span class="ret-m-l">résolu</span></div>
       <div class="ret-metric drop"><span class="ret-m-n">${k.abandonne || 0}</span><span class="ret-m-l">abandonné</span></div>
     </div>`;
@@ -871,7 +873,7 @@ async function sftpRenderRetourThread(c, slug, id) {
     : `<div class="callout">${ico("lock", 13)} La réponse aux retours est interdite par la politique de ce dépôt.</div>`;
   const statusActs = canWrite
     ? `<div class="ret-statusacts"><span class="muted">Statut :</span>
-        ${["en_cours", "resolu", "abandonne"].map((s) => `<button class="btn btn-ghost btn-sm" data-setstatus="${s}"${t.status === s ? " disabled" : ""}>${retLabelOf(s)}</button>`).join("")}</div>`
+        ${["en_cours", "en_attente", "resolu", "abandonne"].map((s) => `<button class="btn btn-ghost btn-sm" data-setstatus="${s}"${t.status === s ? " disabled" : ""}>${retLabelOf(s)}</button>`).join("")}</div>`
     : "";
   list.innerHTML = `<div class="ret-thread">
     <div class="ret-thread-top"><button class="btn btn-ghost btn-sm" id="ret-tback">${ico("chevronLeft", 13)} Retour à la liste</button>
@@ -901,7 +903,7 @@ async function sftpRenderRetourThread(c, slug, id) {
     const bodyEl = el("ret-reply-body"); const txt = bodyEl ? bodyEl.value.trim() : "";
     if (!txt) { fail(new Error("Le commentaire ne peut pas être vide.")); return; }
     sftpRetourWrite(c, wlvl, `Répondre au retour « ${t.subject || id} »${resolve ? " et le résoudre" : ""}`,
-      (pin) => App().RetourReply(c.name, id, txt, resolve ? "resolu" : "", "", pin),
+      (pin) => App().RetourReply(c.name, id, txt, resolve ? "resolu" : "", "", "", pin),
       () => { toast(resolve ? "Réponse publiée, retour résolu" : "Réponse publiée", "ok"); sftpRenderRetourThread(c, slug, id); }, fail);
   };
   if (el("ret-send")) el("ret-send").onclick = () => send(false);

@@ -82,12 +82,12 @@ func (a *App) RetourSetStatus(conn, id, status, author, pin string) (*core.Retou
 }
 
 // RetourReply publie une réponse (commentaire dev) sur un fil, avec statut optionnel pour clore en
-// répondant. Écriture → politique PIN de la connexion. FENÊTRE.
-func (a *App) RetourReply(conn, id, body, status, author, pin string) (*core.RetourThread, error) {
+// répondant et version optionnelle (réf traitée, 1.22.18). Écriture → politique PIN de la connexion. FENÊTRE.
+func (a *App) RetourReply(conn, id, body, status, author, version, pin string) (*core.RetourThread, error) {
 	if err := a.ready(); err != nil {
 		return nil, err
 	}
-	th, err := a.svc.RetourReply(conn, id, body, status, author, pin)
+	th, err := a.svc.RetourReply(conn, id, body, status, author, version, pin)
 	if err == nil {
 		a.afterWrite()
 		go a.refreshRetoursBadge()

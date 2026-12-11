@@ -2,6 +2,24 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.18] — 2026-12-11
+
+Cycle **1.22**. **Retours de maquette, suite** (contrat lab.apcom **1.1.2**) : l'agent perçoit désormais les **dessins** du client sur la maquette et les **versions impliquées** par un retour, un **5ᵉ statut** `en_attente` arrive, le message « Dire bonjour à mon agent » (onglet WebDAV) **contextualise plus large** sans orienter le travail, et la fenêtre de **PIN se replie proprement** dans la miniature. Aucune évolution côté sécurité (reste sur Go 1.27.5).
+
+### Ajouté
+
+- **Annotations de retour (dessins client).** `RetourThread` porte `has_annotation` (bool) et `annotation` : un **tracé vectoriel** à main levée (`strokes` = traits `{c,p}` : une **couleur par trait** `c` + des points `p` `[x,y]` **normalisés [0,1]**, origine coin **haut-gauche** du document `w`×`h` px). Rattaché au **fil** (une annotation par retour, figée à la création), dans les réponses existantes de l'API (aucun nouvel appel). Ce n'est **pas** une image (les captures collées restent sur les messages, `image`). `Annotation.BBox()`/`Points()`/`Colors()` dérivent la **zone** pour un agent texte ; `situlab retours list|show` affiche une ligne *« ✎ tracé client : N traits, P points, couleur(s) …, zone ~ x…/ y… (doc w×h) »*.
+- **Versions impliquées par un retour.** `RetourThread.versions[]` (`is_origin` = version de création, `is_current` = courante) et `version_ref`/`version_tag` par message : un retour naît sur une version mais se traite parfois sur d'autres. En écriture, `retours reply --version <ref>` (MCP : champ `version`, borné `[A-Za-z0-9._-]{1,64}`) enregistre la **version traitée** — elle alimente `versions[]` et laisse le client basculer entre versions. `retours list|show` liste les versions du fil et marque chaque message de sa version.
+- **5ᵉ statut `en_attente`.** Statut **ouvert** (compté dans `ouverts`, pas dans les clos), posable par `retours status`/`reply`. Présent dans les compteurs (`counts.en_attente`), le CLI, les outils MCP, et la fenêtre (filtre, métrique, badge — tonalité violette).
+
+### Modifié
+
+- **Message « Dire bonjour à mon agent » — onglet WebDAV, plus large, moins directif.** Il **contextualise** (environnement SituLab, dépôt maquette, spoke, archi WebDAV : retours + versions) et invite à un **tour d'horizon** — retours **nouveaux** *et* **derniers traités**, **dernières versions** de maquette — puis **demande le job du jour** (traitement de retour **ou** dev logiciel lié, souvent le même spoke), sans orienter d'avance. Ton sec.
+
+### Corrigé
+
+- **Fenêtre de PIN repliée : plus de scroll vertical.** Depuis l'utilitaire résident, une demande de PIN peut survenir fenêtre **repliée** (popover miniature) : la modale d'autorisation débordait avec un scroll vertical. En mode mini, le popover **épouse désormais la hauteur** de la modale (aucun scroll) et revient à sa taille nominale à la fermeture ; en grand, la fenêtre centrée l'affiche telle quelle. Helper `fitMiniToModal` partagé avec le lanceur « Dire bonjour ».
+
 ## [1.22.17] — 2026-12-11
 
 Cycle **1.22**. Version de **sécurité** : aucune évolution fonctionnelle par rapport à 1.22.16. La chaîne de compilation passe à **Go 1.27.5** pour corriger quatre vulnérabilités de la bibliothèque standard signalées après 1.22.16 et détectées par `govulncheck` (porte **BLOQUANTE** de la CI).

@@ -61,6 +61,7 @@ type RetoursCounts struct {
 	Total     int `json:"total"`
 	Nouveau   int `json:"nouveau"`
 	EnCours   int `json:"en_cours"`
+	EnAttente int `json:"en_attente"` // statut ouvert (1.22.18) : compté dans Ouverts, pas dans les clos
 	Resolu    int `json:"resolu"`
 	Abandonne int `json:"abandonne"`
 	Ouverts   int `json:"ouverts"`
@@ -91,7 +92,97 @@ type RetourMessage struct {
 	AuthorKind string  `json:"author_kind,omitempty"` // guest | member | agent
 	Body       string  `json:"body"`
 	CreatedAt  string  `json:"created_at,omitempty"`
-	Image      string  `json:"image,omitempty"` // URL de la capture (ou vide)
+	Image      string  `json:"image,omitempty"`       // URL de la capture (ou vide)
+	VersionRef string  `json:"version_ref,omitempty"` // version sur laquelle ce message a été traité (1.22.18 ; null = création)
+	VersionTag string  `json:"version_tag,omitempty"` // tag lisible de cette version (1.22.18)
+}
+
+// Stroke : un trait du tracé (lab.apcom 1.1.2) — sa COULEUR propre et ses points. La couleur est portée par
+// trait (plus de couleur globale sur l'annotation).
+type Stroke struct {
+	C string       `json:"c"` // couleur du trait, hex #rrggbb
+	P [][2]float64 `json:"p"` // points [x,y] normalisés [0,1]
+}
+
+// Annotation : tracé vectoriel à main levée porté par un FIL de retour (lab.apcom 1.1.2). Une annotation par
+// fil, figée à la création. Coordonnées normalisées [0,1], origine coin HAUT-GAUCHE du document (dimensions
+// W×H px au moment du tracé ; x_px = x·W, y_px = y·H). Chaque trait (Stroke) a sa propre couleur. Passthrough :
+// SituLab ne dessine rien, il transmet le tracé à l'agent, qui en dérive une zone (BBox) si besoin. Le « où »
+// sémantique vient du fil : PagePath + VersionRef/VersionTag. Ce N'EST PAS une image (les captures collées
+// restent sur les messages, champ Image).
+type Annotation struct {
+	W       int      `json:"w"`       // largeur du document au tracé (px)
+	H       int      `json:"h"`       // hauteur du document au tracé (px)
+	Strokes []Stroke `json:"strokes"` // traits ouverts ; chacun { couleur, points [x,y] normalisés [0,1] }
+}
+
+// Points compte le total de points du tracé (tous traits confondus).
+func (a *Annotation) Points() int {
+	if a == nil {
+		return 0
+	}
+	n := 0
+	for _, st := range a.Strokes {
+		n += len(st.P)
+	}
+	return n
+}
+
+// Colors renvoie les couleurs DISTINCTES du tracé, dans l'ordre de première apparition.
+func (a *Annotation) Colors() []string {
+	if a == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, st := range a.Strokes {
+		if st.C != "" && !seen[st.C] {
+			seen[st.C] = true
+			out = append(out, st.C)
+		}
+	}
+	return out
+}
+
+// BBox dérive la boîte englobante NORMALISÉE [0,1] de tous les points du tracé : (x0,y0) = coin haut-gauche,
+// (x1,y1) = coin bas-droit. ok=false s'il n'y a aucun point. Pratique pour situer la zone visée par le client
+// sans « voir » les pixels (un agent texte raisonne sur la bbox + PagePath du fil).
+func (a *Annotation) BBox() (x0, y0, x1, y1 float64, ok bool) {
+	if a == nil {
+		return 0, 0, 0, 0, false
+	}
+	for _, st := range a.Strokes {
+		for _, p := range st.P {
+			if !ok {
+				x0, y0, x1, y1 = p[0], p[1], p[0], p[1]
+				ok = true
+				continue
+			}
+			if p[0] < x0 {
+				x0 = p[0]
+			}
+			if p[1] < y0 {
+				y0 = p[1]
+			}
+			if p[0] > x1 {
+				x1 = p[0]
+			}
+			if p[1] > y1 {
+				y1 = p[1]
+			}
+		}
+	}
+	return x0, y0, x1, y1, ok
+}
+
+// ThreadVersion : une version impliquée par un fil de retour (1.22.18). Un retour naît sur une version
+// (IsOrigin) mais peut être traité sur d'autres ; le client peut basculer entre elles. Ordre : création
+// d'abord, puis les versions des messages, par ordre d'apparition.
+type ThreadVersion struct {
+	Ref       string `json:"ref"`                  // réf de la version (commit/tag technique)
+	Tag       string `json:"tag,omitempty"`        // tag lisible (ex. « 1.2.3 »)
+	IsCurrent bool   `json:"is_current,omitempty"` // version courante de la maquette
+	IsOrigin  bool   `json:"is_origin,omitempty"`  // version sur laquelle le retour a été créé
 }
 
 // RetourThread : un fil de retour, ancré à une page et une version de maquette, avec ses messages.
@@ -106,6 +197,7 @@ type RetourThread struct {
 	VersionRef     string          `json:"version_ref,omitempty"`
 	VersionTag     string          `json:"version_tag,omitempty"`
 	VersionCurrent bool            `json:"version_current,omitempty"`
+	Versions       []ThreadVersion `json:"versions,omitempty"` // versions impliquées par le fil (1.22.18)
 	AuthorName     string          `json:"author_name,omitempty"`
 	AuthorKind     string          `json:"author_kind,omitempty"`
 	CreatedAt      string          `json:"created_at,omitempty"`
@@ -114,6 +206,8 @@ type RetourThread struct {
 	ResolvedBy     string          `json:"resolved_by,omitempty"`
 	ThreadURL      string          `json:"thread_url,omitempty"`
 	ConsoleURL     string          `json:"console_url,omitempty"`
+	HasAnnotation  bool            `json:"has_annotation"`       // le client a tracé une zone à main levée sur la maquette
+	Annotation     *Annotation     `json:"annotation,omitempty"` // le tracé (null/absent si HasAnnotation=false)
 	Messages       []RetourMessage `json:"messages"`
 	MessagesCount  int             `json:"messages_count"`
 }
@@ -478,14 +572,31 @@ func (s *Service) projectForGitURL(gitURL string) *config.Project {
 	return nil
 }
 
-// retoursStatusAllowed borne le statut aux valeurs du contrat (le serveur renverrait sinon un 422).
+// retoursStatusAllowed borne le statut aux valeurs du contrat (le serveur renverrait sinon un 422). 5 statuts
+// depuis 1.22.18 : en_attente est un statut OUVERT (compté dans Ouverts, pas dans les clos).
 func retoursStatusAllowed(status string) bool {
 	switch strings.TrimSpace(status) {
-	case "nouveau", "en_cours", "resolu", "abandonne":
+	case "nouveau", "en_cours", "en_attente", "resolu", "abandonne":
 		return true
 	default:
 		return false
 	}
+}
+
+// validVersionRef borne une réf de version au format du contrat lab ([A-Za-z0-9._-], 1 à 64). Vide = non
+// renseignée (le serveur retombe sur la version de création). Évite un aller-retour pour un 422.
+func validVersionRef(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for _, r := range s {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '.', r == '_', r == '-':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // RetourSetStatus change le statut d'un fil (prise en charge, résolution, abandon). Écriture en ligne →
@@ -496,7 +607,7 @@ func (s *Service) RetourSetStatus(name, id, status, author, pin string) (*Retour
 		return nil, errors.New("identifiant de retour requis")
 	}
 	if !retoursStatusAllowed(status) {
-		return nil, errors.New("statut invalide (nouveau | en_cours | resolu | abandonne)")
+		return nil, errors.New("statut invalide (nouveau | en_cours | en_attente | resolu | abandonne)")
 	}
 	if err := s.authorizeSFTPAction(name, config.SFTPWrite, pin); err != nil {
 		return nil, err
@@ -520,9 +631,10 @@ func (s *Service) RetourSetStatus(name, id, status, author, pin string) (*Retour
 }
 
 // RetourReply publie une réponse (commentaire dev) sur un fil, enregistrée côté équipe (author_kind=agent,
-// traçable à la clé). status optionnel pour clore en répondant (ex. « resolu »). Écriture en ligne →
-// politique PIN de la connexion. body plafonné à 8000 caractères (contrat).
-func (s *Service) RetourReply(name, id, body, status, author, pin string) (*RetourThread, error) {
+// traçable à la clé). status optionnel pour clore en répondant (ex. « resolu »). version (1.22.18) optionnel :
+// la réf de version SUR LAQUELLE l'agent a traité — elle alimente le tableau versions du fil et permet au
+// client de basculer entre versions. Écriture en ligne → politique PIN de la connexion. body ≤ 8000 car.
+func (s *Service) RetourReply(name, id, body, status, author, version, pin string) (*RetourThread, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return nil, errors.New("identifiant de retour requis")
@@ -535,7 +647,11 @@ func (s *Service) RetourReply(name, id, body, status, author, pin string) (*Reto
 		return nil, errors.New("commentaire trop long (8000 caractères maximum)")
 	}
 	if strings.TrimSpace(status) != "" && !retoursStatusAllowed(status) {
-		return nil, errors.New("statut invalide (nouveau | en_cours | resolu | abandonne)")
+		return nil, errors.New("statut invalide (nouveau | en_cours | en_attente | resolu | abandonne)")
+	}
+	version = strings.TrimSpace(version)
+	if version != "" && !validVersionRef(version) {
+		return nil, errors.New("réf de version invalide (lettres, chiffres, . _ -, 64 caractères max)")
 	}
 	if err := s.authorizeSFTPAction(name, config.SFTPWrite, pin); err != nil {
 		return nil, err
@@ -550,6 +666,9 @@ func (s *Service) RetourReply(name, id, body, status, author, pin string) (*Reto
 	}
 	if st := strings.TrimSpace(status); st != "" {
 		payload["status"] = st
+	}
+	if version != "" {
+		payload["version"] = version
 	}
 	var resp struct {
 		OK        bool         `json:"ok"`

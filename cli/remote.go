@@ -813,9 +813,9 @@ func (r *remote) RetourSetStatus(conn, id, status, author string) (*core.RetourT
 	return &t, err
 }
 
-func (r *remote) RetourReply(conn, id, body, status, author string) (*core.RetourThread, error) {
+func (r *remote) RetourReply(conn, id, body, status, author, version string) (*core.RetourThread, error) {
 	var t core.RetourThread
-	err := r.call(daemon.OpRetoursReply, daemon.Args{SFTP: conn, Thread: id, Body: body, State: status, Author: author}, &t)
+	err := r.call(daemon.OpRetoursReply, daemon.Args{SFTP: conn, Thread: id, Body: body, State: status, Author: author, Version: version}, &t)
 	return &t, err
 }
 

@@ -3313,6 +3313,7 @@ body.mini-hello .hello-mode .hm-txt small { font-size: 10.5px; }
 .ret-metric.big::before { background: var(--text-faint); }
 .ret-metric.new::before { background: var(--warn); }
 .ret-metric.prog::before { background: var(--accent); }
+.ret-metric.wait::before { background: var(--violet); }
 .ret-metric.done::before { background: var(--ok); }
 .ret-metric.drop::before { background: var(--danger); }
 .ret-m-n { font-size: var(--fs-xl); font-weight: 800; color: var(--text); line-height: 1; }
@@ -3323,6 +3324,7 @@ body.mini-hello .hello-mode .hm-txt small { font-size: 10.5px; }
 .ret-filters button { padding: 6px 12px; gap: 5px; }
 .ret-filters .rs-n { font-size: var(--fs-xs); opacity: .8; font-weight: 800; }
 .ret-filters .rs-new.on { background: var(--warn-soft); color: var(--warn); }
+.ret-filters .rs-wait.on { background: var(--violet-soft); color: var(--violet); }
 .ret-filters .rs-done.on { background: var(--ok-soft); color: var(--ok); }
 .ret-filters .rs-drop.on { background: var(--danger-soft); color: var(--danger); }
 
@@ -3336,6 +3338,7 @@ body.mini-hello .hello-mode .hm-txt small { font-size: 10.5px; }
 .ret-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
 .ret-card.tone-new { border-left-color: var(--warn); }
 .ret-card.tone-prog { border-left-color: var(--accent); }
+.ret-card.tone-wait { border-left-color: var(--violet); }
 .ret-card.tone-done { border-left-color: var(--ok); }
 .ret-card.tone-drop { border-left-color: var(--danger); opacity: .78; }
 .ret-card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
@@ -3351,6 +3354,7 @@ body.mini-hello .hello-mode .hm-txt small { font-size: 10.5px; }
   background: var(--bg-raised); color: var(--text-soft); border: 1px solid var(--border-strong); }
 .ret-badge.new { background: var(--warn-soft); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
 .ret-badge.prog { background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.ret-badge.wait { background: var(--violet-soft); color: var(--violet); border-color: color-mix(in srgb, var(--violet) 40%, transparent); }
 .ret-badge.done { background: var(--ok-soft); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
 .ret-badge.drop { background: var(--danger-soft); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 

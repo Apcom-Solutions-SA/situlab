@@ -3,7 +3,7 @@
 > Court par choix. **SituLab EST la carte** : interroge-le (`situlab map`, `--output json`,
 > `situlab <groupe> --help`) au lieu de deviner. Ce fichier cadre et oriente ; il ne recopie pas la
 > référence des commandes, qui vit dans `situlab --help`, toujours à jour. Lisible aussi dans l'app
-> (menu *Aide*). Binaire : `situlab` (Windows : `situlab.exe`). Version : **1.22.17**.
+> (menu *Aide*). Binaire : `situlab` (Windows : `situlab.exe`). Version : **1.22.18**.
 
 ## Si tu es l'agent IA, commence ici
 
@@ -73,15 +73,27 @@
   et s'enregistre auprès de lab : `situlab sftp version <slug> [--ref <tag|commit>]` (ou `--dry-run` pour
   simuler), `sftp_publish_version` / `sftp_plan_version` en MCP. La courante reste à la racine du projet.
 - **Retours clients (1.22.16).** Sur lab, chaque client peut déposer des **retours** (un fil de chat) sur
-  **chaque page** et **chaque version** d'une maquette : réponses, **captures**, et un **statut**
-  (`nouveau` → `en_cours` → `resolu`, ou `abandonne`). SituLab les expose à l'agent par la même connexion
+  **chaque page** et **chaque version** d'une maquette : réponses, **captures**, et un **statut** (5 depuis
+  1.22.18 : `nouveau` → `en_cours` → `resolu`, `en_attente` pour suspendre, ou `abandonne` ; `en_attente` est
+  un statut **ouvert**). SituLab les expose à l'agent par la même connexion
   WebDAV : `retours scan` (projets + compteurs), `retours list <slug> [--status]`, `retours show <id>`,
   `retours badge` (**charge maquette** = total des `nouveau` sur tous les dépôts actifs). Mutations :
   `retours status <id> <statut>` et `retours reply <id> "<texte>" [--resolve]` — **écriture distante → la
   politique PIN du dépôt WebDAV** (sans PIN | PIN | interdiction), jamais de suppression. En MCP :
   `retours_scan` / `retours_list` / `retours_thread` / `retours_badge` / `retours_chain` / `retours_status`
-  / `retours_reply`. La **boucle** : un retour `nouveau` → tu corriges la maquette → tu **réponds** et passes
-  le fil à `resolu`.
+  / `retours_reply`. Depuis **1.22.18**, un fil peut porter une **annotation** (`has_annotation` /
+  `annotation`) : un **tracé à main levée** du client sur la maquette (traits `strokes`, chacun `{c,p}` : une
+  couleur `c` + des points `p` `[x,y]` **normalisés [0,1]**, origine coin **haut-gauche** du document `w`×`h`
+  px) qui montre la **zone** visée.
+  Dérives-en une bbox (min/max des points — le CLI l'affiche déjà) ; le « où » sémantique vient de `page_path`
+  \+ version du fil. Ce n'est **pas** une image (les captures collées restent sur les messages, champ `image`).
+  Aussi depuis **1.22.18**, un fil porte les **versions impliquées** (`versions[]` : `is_origin` = version de
+  création, `is_current` = courante) et chaque message son `version_ref`/`version_tag` : un retour naît sur une
+  version mais se traite parfois sur d'autres. Quand tu réponds sur une **version précise**, renseigne-la —
+  `retours reply <id> "<texte>" --version <ref>` (MCP : champ `version`) : ça alimente `versions[]` et laisse
+  le client basculer entre versions.
+  La **boucle** : un retour `nouveau` → tu corriges la maquette (sur une version) → tu **réponds** avec
+  `--version` et passes le fil à `resolu` (ou `en_attente` si tu attends le client).
 - **La chaîne de contexte (1.22.16).** Une **maquette WebDAV** est publiée depuis un **dépôt git** (mapping
   lab), et ce dépôt peut désigner un **spoke référent** (geste fenêtre : *Dépôts git ▸ détail ▸ Spoke
   référent*). `situlab retours chain <slug>` résout `maquette → git_url → spoke → fichier de lancement`.

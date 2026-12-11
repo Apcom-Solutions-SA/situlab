@@ -26,12 +26,49 @@ func renderThread(cmd *cobra.Command, t *core.RetourThread) {
 	fmt.Fprintf(w, "[%s] %s — %s\n", orDash(string(t.ID)), orDash(t.Subject), orDash(t.StatusLabel))
 	fmt.Fprintf(w, "  page %s · version %s%s · %d message(s) · %s\n",
 		page, orDash(ver), boolMark(t.VersionCurrent, " (courante)"), t.MessagesCount, orDash(t.AuthorName))
+	if t.HasAnnotation && t.Annotation != nil {
+		if x0, y0, x1, y1, ok := t.Annotation.BBox(); ok {
+			fmt.Fprintf(w, "  ✎ tracé client : %d trait(s), %d point(s), couleur(s) %s · zone ~ x %.2f–%.2f / y %.2f–%.2f (doc %d×%d, origine haut-gauche)\n",
+				len(t.Annotation.Strokes), t.Annotation.Points(), orDash(strings.Join(t.Annotation.Colors(), ", ")), x0, x1, y0, y1, t.Annotation.W, t.Annotation.H)
+		} else {
+			fmt.Fprintln(w, "  ✎ tracé client présent (vide)")
+		}
+	} else if t.HasAnnotation {
+		fmt.Fprintln(w, "  ✎ tracé client présent")
+	}
+	if len(t.Versions) > 0 {
+		parts := make([]string, 0, len(t.Versions))
+		for _, v := range t.Versions {
+			lbl := v.Tag
+			if lbl == "" {
+				lbl = v.Ref
+			}
+			var marks []string
+			if v.IsOrigin {
+				marks = append(marks, "origine")
+			}
+			if v.IsCurrent {
+				marks = append(marks, "courante")
+			}
+			if len(marks) > 0 {
+				lbl += " (" + strings.Join(marks, ", ") + ")"
+			}
+			parts = append(parts, lbl)
+		}
+		fmt.Fprintf(w, "  versions : %s\n", strings.Join(parts, " · "))
+	}
 	for _, m := range t.Messages {
 		img := ""
 		if m.Image != "" {
 			img = "  [capture]"
 		}
-		fmt.Fprintf(w, "    · %s (%s) : %s%s\n", orDash(m.AuthorName), orDash(m.AuthorKind), oneLine(m.Body), img)
+		mver := ""
+		if m.VersionTag != "" {
+			mver = "  [v " + m.VersionTag + "]"
+		} else if m.VersionRef != "" {
+			mver = "  [v " + m.VersionRef + "]"
+		}
+		fmt.Fprintf(w, "    · %s (%s) : %s%s%s\n", orDash(m.AuthorName), orDash(m.AuthorKind), oneLine(m.Body), img, mver)
 	}
 }
 
@@ -84,8 +121,8 @@ func cmdRetours() *cobra.Command {
 					return
 				}
 				for _, p := range d.Projects {
-					fmt.Fprintf(w, "%-20s %d ouvert(s) : %d nouveau, %d en cours · %d résolu, %d abandonné\n",
-						p.Slug, p.Counts.Ouverts, p.Counts.Nouveau, p.Counts.EnCours, p.Counts.Resolu, p.Counts.Abandonne)
+					fmt.Fprintf(w, "%-20s %d ouvert(s) : %d nouveau, %d en cours, %d en attente · %d résolu, %d abandonné\n",
+						p.Slug, p.Counts.Ouverts, p.Counts.Nouveau, p.Counts.EnCours, p.Counts.EnAttente, p.Counts.Resolu, p.Counts.Abandonne)
 				}
 			})
 		},
@@ -130,7 +167,7 @@ func cmdRetours() *cobra.Command {
 		},
 	}
 	list.Flags().StringVar(&lsConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
-	list.Flags().StringVar(&lsStatus, "status", "", "filtrer : nouveau | en_cours | resolu | abandonne")
+	list.Flags().StringVar(&lsStatus, "status", "", "filtrer : nouveau | en_cours | en_attente | resolu | abandonne")
 	list.Flags().StringVar(&lsSince, "since", "", "ne garder que les fils actifs depuis cette date (ISO 8601)")
 
 	// --- show (un fil) ---
@@ -178,7 +215,7 @@ func cmdRetours() *cobra.Command {
 	var stConn, stAuthor string
 	status := &cobra.Command{
 		Use:   "status <id> <statut>",
-		Short: "Change le statut d'un fil (nouveau | en_cours | resolu | abandonne). Écriture : PIN selon la politique du dépôt.",
+		Short: "Change le statut d'un fil (nouveau | en_cours | en_attente | resolu | abandonne). Écriture : PIN selon la politique du dépôt.",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			t, err := svc.RetourSetStatus(stConn, args[0], args[1], stAuthor)
@@ -194,7 +231,7 @@ func cmdRetours() *cobra.Command {
 	status.Flags().StringVar(&stAuthor, "author", "", "auteur affiché (ex. « Agent Concordance »)")
 
 	// --- reply (répondre : écriture → PIN selon politique) ---
-	var rpConn, rpAuthor, rpStatus, rpBody string
+	var rpConn, rpAuthor, rpStatus, rpBody, rpVersion string
 	reply := &cobra.Command{
 		Use:   "reply <id>",
 		Short: "Répond à un fil (commentaire dev). --status pour clore en répondant. Écriture : PIN selon la politique du dépôt.",
@@ -203,7 +240,7 @@ func cmdRetours() *cobra.Command {
 			if strings.TrimSpace(rpBody) == "" {
 				return fmt.Errorf("--body requis (le commentaire à publier)")
 			}
-			t, err := svc.RetourReply(rpConn, args[0], rpBody, rpStatus, rpAuthor)
+			t, err := svc.RetourReply(rpConn, args[0], rpBody, rpStatus, rpAuthor, rpVersion)
 			if err != nil {
 				return err
 			}
@@ -214,8 +251,9 @@ func cmdRetours() *cobra.Command {
 	}
 	reply.Flags().StringVar(&rpConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
 	reply.Flags().StringVar(&rpBody, "body", "", "contenu du commentaire dev (requis)")
-	reply.Flags().StringVar(&rpStatus, "status", "", "clore en répondant : nouveau | en_cours | resolu | abandonne")
+	reply.Flags().StringVar(&rpStatus, "status", "", "clore/suspendre en répondant : nouveau | en_cours | en_attente | resolu | abandonne")
 	reply.Flags().StringVar(&rpAuthor, "author", "", "auteur affiché (ex. « Agent Concordance »)")
+	reply.Flags().StringVar(&rpVersion, "version", "", "réf de version traitée (alimente les versions du fil ; défaut : version de création)")
 
 	c.AddCommand(scan, badge, list, show, chain, status, reply)
 	return c

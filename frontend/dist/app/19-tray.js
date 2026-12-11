@@ -226,39 +226,47 @@ async function miniSetupState() {
   return { blocked: s.done === false, todoReq };
 }
 
-// openHello : ouvre la modale « dire bonjour » et fait GRANDIR le popover pour épouser exactement la
-// hauteur de la modale — aucun plafond, donc aucun scroll (ni externe ni emboîté). Un ResizeObserver
-// suit les changements de hauteur (bascule global/ciblé, apparition de la liste de cibles) et réajuste.
-const HELLO_W = 460;
-function openHello() {
-  document.body.classList.add("mini-hello");
-  try { aiHelloModal("cli"); } catch (_) {}
+// fitMiniToModal : en mode mini (popover replié), fait GRANDIR le popover pour épouser EXACTEMENT la
+// hauteur de la modale ouverte — aucun plafond, donc aucun scroll (ni externe ni emboîté). Un
+// ResizeObserver suit les changements de hauteur et réajuste ; la taille nominale revient à la fermeture.
+// NO-OP hors mode mini (en grand, la modale centrée s'affiche telle quelle, proprement). Partagé par le
+// lanceur « dire bonjour » et la demande de PIN (1.22.18 : repli propre, sans scroll vertical).
+// onClose : rappel optionnel joué à la fermeture de la modale (ex. retirer une classe de corps).
+function fitMiniToModal(width, onClose) {
+  const done = () => { if (onClose) { try { onClose(); } catch (_) {} } };
+  if (!document.body.classList.contains("mini")) { return; }
   const m = el("modal");
-  if (!m) return;
+  if (!m) { done(); return; }
   const card = m.querySelector(".modal-card");
-
-  // fit : ajuste la hauteur du popover à celle de la carte de modale (marge pour le voile centré).
   let raf = 0;
   const fit = () => {
     raf = 0;
     if (!card || m.classList.contains("hidden")) return;
     const h = Math.ceil(card.getBoundingClientRect().height) + 40;
-    try { App().MiniResize(HELLO_W, Math.max(280, h)); } catch (_) {}
+    try { App().MiniResize(width, Math.max(280, h)); } catch (_) {}
   };
   const schedule = () => { if (!raf) raf = requestAnimationFrame(fit); };
-
   let ro = null;
   if (card && "ResizeObserver" in window) { ro = new ResizeObserver(schedule); ro.observe(card); }
   schedule(); // premier ajustement (le contenu se remplit de façon asynchrone, l'observer suivra)
-
   const obs = new MutationObserver(() => {
     if (m.classList.contains("hidden")) {
       obs.disconnect(); if (ro) ro.disconnect();
-      document.body.classList.remove("mini-hello");
       try { App().MiniResize(0, 0); } catch (_) {} // retour à la taille nominale
+      done();
     }
   });
   obs.observe(m, { attributes: true, attributeFilter: ["class"] });
+}
+
+// openHello : ouvre la modale « dire bonjour » et, en mini, fait épouser au popover la hauteur de la
+// modale (aucun scroll). La taille nominale revient à la fermeture.
+const HELLO_W = 460;
+function openHello() {
+  const mini = document.body.classList.contains("mini");
+  if (mini) document.body.classList.add("mini-hello");
+  try { aiHelloModal("cli"); } catch (_) {}
+  if (mini) fitMiniToModal(HELLO_W, () => document.body.classList.remove("mini-hello"));
 }
 
 // trayBoot : branche la barre de titre, les événements de mode/verrou, le repli à la perte de focus,
