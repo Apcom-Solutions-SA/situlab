@@ -264,6 +264,31 @@ func TestPostDiffusionPublish(t *testing.T) {
 	}
 }
 
+// TestDecodeDiffusion : le détail se décode qu'il soit à PLAT ou IMBRIQUÉ sous une clé `diffusion`
+// (forme réelle de lab, cf. la réponse de `publier`). Régression : panneau « non configuré » alors que
+// lab a bien la config.
+func TestDecodeDiffusion(t *testing.T) {
+	flat := []byte(`{"slug":"m","domain":"m.apcom.app","sftp":{"host":"h","port":22,"user":"u","auth":"key"},"remote_path":"/var/www/m","secret_set":true,"status":"a_jour","publications":[{"status":"ok","uploaded":16}]}`)
+	d, err := decodeDiffusion(flat, "m")
+	if err != nil || d.Domain != "m.apcom.app" || d.SFTP.Host != "h" || !d.SecretSet || len(d.Publications) != 1 {
+		t.Fatalf("forme plate mal décodée : %+v (%v)", d, err)
+	}
+	wrapped := []byte(`{"slug":"m","diffusion":{"domain":"m.apcom.app","sftp":{"host":"h","port":22,"user":"u","auth":"key"},"remote_path":"/var/www/m","secret_set":true,"status":"a_jour","current_ref":"HEAD","publications":[{"status":"ok","uploaded":16,"pruned":0,"by":"Greg"}]}}`)
+	d, err = decodeDiffusion(wrapped, "m")
+	if err != nil || d.Domain != "m.apcom.app" || d.SFTP.Host != "h" || !d.SecretSet || d.CurrentRef != "HEAD" || len(d.Publications) != 1 || d.Publications[0].Uploaded != 16 {
+		t.Fatalf("enveloppe diffusion mal décodée : %+v (%v)", d, err)
+	}
+	if d.Slug != "m" {
+		t.Fatalf("slug perdu : %+v", d)
+	}
+	// Enveloppe vide → repli sur le plat (ici vide aussi) sans planter, slug conservé.
+	empty := []byte(`{"slug":"m","diffusion":{}}`)
+	d, err = decodeDiffusion(empty, "m")
+	if err != nil || d.Slug != "m" || d.Domain != "" {
+		t.Fatalf("enveloppe vide : %+v (%v)", d, err)
+	}
+}
+
 // TestGetDiffusionDigest : tolérance de forme — objet { projects:[…] } et tableau nu.
 func TestGetDiffusionDigest(t *testing.T) {
 	shape := "object"

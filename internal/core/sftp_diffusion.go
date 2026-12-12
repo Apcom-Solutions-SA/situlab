@@ -438,12 +438,32 @@ func postDiffusion(base, user, pass string, payload map[string]any) error {
 }
 
 // getDiffusion effectue le GET du détail + journal d'un projet. Isolé du trousseau pour être testable.
+// Tolérant à la forme : lab renvoie la config soit à PLAT, soit IMBRIQUÉE sous une clé `diffusion`
+// (comme la réponse de `publier`). On préfère l'enveloppe quand elle porte réellement la config.
 func getDiffusion(base, user, pass, slug string) (*SFTPDiffusion, error) {
 	u := strings.TrimRight(base, "/") + "/api/espace/diffusion?slug=" + url.QueryEscape(slug)
 	raw, err := diffusionGET(u, user, pass)
 	if err != nil {
 		return nil, err
 	}
+	return decodeDiffusion(raw, slug)
+}
+
+// decodeDiffusion décode une réponse de détail, à plat OU sous enveloppe `diffusion`. Isolé pour test.
+func decodeDiffusion(raw []byte, slug string) (*SFTPDiffusion, error) {
+	// Enveloppe { slug, diffusion: {...} } : retenue seulement si elle porte vraiment la config.
+	var wrap struct {
+		Slug      string         `json:"slug"`
+		Diffusion *SFTPDiffusion `json:"diffusion"`
+	}
+	if json.Unmarshal(raw, &wrap) == nil && wrap.Diffusion != nil && diffusionHasData(wrap.Diffusion) {
+		out := wrap.Diffusion
+		if strings.TrimSpace(out.Slug) == "" {
+			out.Slug = firstNonEmpty(wrap.Slug, slug)
+		}
+		return out, nil
+	}
+	// Forme à plat.
 	out := &SFTPDiffusion{Slug: slug}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return nil, errors.New("réponse de diffusion illisible")
@@ -452,6 +472,23 @@ func getDiffusion(base, user, pass, slug string) (*SFTPDiffusion, error) {
 		out.Slug = slug
 	}
 	return out, nil
+}
+
+// diffusionHasData : l'objet porte-t-il une config exploitable (vs un squelette vide) ?
+func diffusionHasData(d *SFTPDiffusion) bool {
+	return d != nil && (strings.TrimSpace(d.Domain) != "" || strings.TrimSpace(d.SFTP.Host) != "" ||
+		strings.TrimSpace(d.RemotePath) != "" || d.SecretSet || strings.TrimSpace(d.Status) != "" ||
+		len(d.Publications) > 0)
+}
+
+// firstNonEmpty renvoie la première chaîne non vide (après trim).
+func firstNonEmpty(xs ...string) string {
+	for _, x := range xs {
+		if strings.TrimSpace(x) != "" {
+			return x
+		}
+	}
+	return ""
 }
 
 // getDiffusionDigest effectue le GET du digest. Tolérant à la forme : objet { projects:[…] } /

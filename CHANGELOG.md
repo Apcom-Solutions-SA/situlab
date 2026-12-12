@@ -2,6 +2,14 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.22] — 2026-12-12
+
+Cycle **1.22**. **Correctif diffusion** : lecture du détail d'une diffusion configurée. Aucune évolution sécurité (Go 1.27.5).
+
+### Corrigé
+
+- **Panneau Diffusion « non configuré » alors que lab l'a bien configurée.** Le GET détail de lab renvoie la config **imbriquée** sous une clé `diffusion` (comme la réponse de `publier`) ; SituLab la décodait **à plat** et ne récupérait que le `slug` — domaine, hôte SFTP, docroot, secret et journal apparaissaient vides. Le décodage est désormais **tolérant** aux deux formes (à plat **ou** enveloppe `diffusion`), en préférant l'enveloppe quand elle porte réellement la config. `sftp diffusion show`, `sftp_diffusion` et le panneau fenêtre affichent maintenant l'état réel (domaine, cible, `secret_set`, statut, publications).
+
 ## [1.22.21] — 2026-12-12
 
 Cycle **1.22**. **Diffusion : déclencher la publication + interface dédiée** (contrat lab.apcom **1.2.3**). Après avoir câblé la **configuration** d'accès en 1.22.19, SituLab **déclenche** désormais la publication de la maquette vers son domaine, lit le **journal** enrichi, et offre un **panneau Diffusion** dans l'interface Dépôt WebDAV. Plus un correctif d'affichage de la matrice Dépôts git. Aucune évolution côté sécurité (reste sur Go 1.27.5).
