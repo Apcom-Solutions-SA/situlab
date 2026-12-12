@@ -70,6 +70,12 @@ type Args struct {
 	OnExist    string `json:"on_exist,omitempty"`   // sftp.deposit : newer | overwrite | skip
 	RemoteDir  string `json:"remote_dir,omitempty"` // sftp.deposit : dossier distant de destination
 	Slug       string `json:"slug,omitempty"`       // sftp.version : identifiant du projet (lab.apcom)
+	// Diffusion vers domaine externe (1.22.19). Host/Port/Auth/Passphrase sont réutilisés ; voici le reste.
+	Domain     string `json:"domain,omitempty"`      // sftp.diffusion-set : domaine cible (sans schéma ni chemin)
+	SFTPUser   string `json:"sftp_user,omitempty"`   // sftp.diffusion-set : compte SFTP de déploiement
+	RemotePath string `json:"remote_path,omitempty"` // sftp.diffusion-set : docroot distant
+	Secret     string `json:"secret,omitempty"`      // sftp.diffusion-set : mot de passe/clé privée ; vide = conserver. JAMAIS journalisé.
+	By         string `json:"by,omitempty"`          // sftp.diffusion-publish : libellé de l'auteur du déploiement (optionnel)
 	// Retours clients de maquette (1.22.16)
 	Thread  string `json:"thread,omitempty"`  // retours.* : identifiant du fil de retour
 	Author  string `json:"author,omitempty"`  // retours.status/reply : auteur affiché (optionnel, ex. « Agent Concordance »)

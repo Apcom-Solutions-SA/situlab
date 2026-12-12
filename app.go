@@ -123,6 +123,15 @@ func (a *App) startup(ctx context.Context) {
 	a.startDaemon()
 	go a.backupScheduler() // sauvegarde automatique de fond (v1.18.2), incrémentale, non perturbante
 
+	// Persistance résidente (1.22.20) : SituLab étant un utilitaire RÉSIDENT, le lancement au démarrage est
+	// ACTIF par défaut et se RÉ-ALIGNE à chaque ouverture sur l'exe courant. Cela répare tout seul le cas
+	// « après une mise à jour / un déplacement du binaire, plus d'icône au reboot » : l'entrée OS pointe à
+	// nouveau sur le bon chemin. L'app tourne avec les droits de l'utilisateur → bon profil (HKCU). On ne
+	// pose rien si l'utilisateur a explicitement coupé l'autostart. Best-effort : n'empêche jamais le démarrage.
+	if err := applyAutoStart(a.svc.AutoStartWanted()); err != nil {
+		wailsrt.LogDebugf(ctx, "autostart: réalignement impossible : %v", err)
+	}
+
 	// Picto résident (zone de notification, 1.22.13) : démarré sauf s'il est explicitement désactivé.
 	// S'insère dans la boucle Wails (RunWithExternalLoop) ; non bloquant.
 	if !a.svc.TrayPrefs().Disabled {

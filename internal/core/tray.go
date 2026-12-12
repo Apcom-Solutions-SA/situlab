@@ -42,10 +42,18 @@ func (s *Service) setTray(mut func(*config.TrayPrefs)) error {
 	return nil
 }
 
+// AutoStartWanted : l'autostart résident est-il voulu ? SituLab étant un utilitaire RÉSIDENT, le défaut
+// est ACTIF (préférence absente = nil) ; il ne vaut false que si l'utilisateur l'a explicitement coupé.
+func (s *Service) AutoStartWanted() bool {
+	p := s.TrayPrefs().AutoStart
+	return p == nil || *p
+}
+
 // SetTrayAutoStart (dé)active le lancement de SituLab à l'ouverture de session. L'enregistrement OS
-// effectif (registre Windows / LaunchAgent macOS / autostart XDG Linux) est posé par la couche App.
+// effectif (registre Windows / LaunchAgent macOS / autostart XDG Linux) est posé par la couche App. On
+// mémorise une DÉCISION explicite (pointeur non nil, false compris) pour la distinguer du défaut.
 func (s *Service) SetTrayAutoStart(on bool) error {
-	return s.setTray(func(t *config.TrayPrefs) { t.AutoStart = on })
+	return s.setTray(func(t *config.TrayPrefs) { t.AutoStart = &on })
 }
 
 // SetTrayStartInTray : démarrer replié en tiroir (sans fenêtre) ou non.

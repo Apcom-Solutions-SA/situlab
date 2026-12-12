@@ -96,6 +96,12 @@ func cmdMap() *cobra.Command {
 						}
 						fmt.Fprintf(cmd.OutOrStdout(), "    webdav  : %s → %s  (%s)\n", w.Conn, dir, when)
 					}
+					// Diffusion vers un domaine propre (1.22.21) : capacité agent. La maquette publiée sur lab
+					// peut être diffusée par SFTP vers un domaine externe — l'agent peut en voir l'état et la
+					// déclencher. Indice une fois par projet publié (le détail/slug vient de `sftp diffusion`).
+					if len(p.WebDAV) > 0 {
+						fmt.Fprintln(cmd.OutOrStdout(), "    diffusion: domaine propre possible — `situlab sftp diffusion show <slug>` (état/journal), `sftp diffusion publish <slug>` (publier : miroir SFTP, dépose+élague)")
+					}
 					// Spoke référent (1.22.16) : maillon « dépôt git → spoke » de la chaîne de contexte des
 					// retours. Pour traiter les retours des maquettes de ce dépôt, ouvre d'abord ce spoke.
 					if p.SpokeRef != "" {

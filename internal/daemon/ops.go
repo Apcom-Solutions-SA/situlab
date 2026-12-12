@@ -166,6 +166,12 @@ const (
 	OpSFTPVersion     = "sftp.version"      // publier une version (écriture)
 	OpSFTPVersionPlan = "sftp.version-plan" // simuler une publication de version (lecture)
 	OpSFTPVersions    = "sftp.versions"     // index des versions connues de lab (lecture)
+	// Diffusion vers domaine externe (contrat lab.apcom 1.2.1, 1.22.19) : lab publie la maquette d'un projet
+	// par SFTP vers son domaine. SituLab pousse/consulte la CONFIG d'accès (le déclenchement reste côté lab).
+	OpSFTPDiffusionDigest  = "sftp.diffusion-digest"  // digest des diffusions d'une connexion (lecture)
+	OpSFTPDiffusionProject = "sftp.diffusion-project" // config détaillée + journal d'un projet (lecture)
+	OpSFTPDiffusionSet     = "sftp.diffusion-set"     // enregistrer/MAJ un accès de diffusion (écriture → PIN)
+	OpSFTPDiffusionPublish = "sftp.diffusion-publish" // déclencher une publication vers le domaine (écriture → PIN)
 	// Retours clients de maquette (1.22.16) : lire/filtrer les retours d'un projet (lecture), changer leur
 	// statut et y répondre (écriture → politique PIN de la connexion, même porte que le dépôt WebDAV). La
 	// chaîne de contexte « projet WebDAV → dépôt git → spoke » est une lecture (carte agent + lanceur).

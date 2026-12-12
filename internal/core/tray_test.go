@@ -38,11 +38,41 @@ func TestTrayPrefsDefaultsAndPersist(t *testing.T) {
 	}
 
 	p := s.TrayPrefs()
-	if !p.AutoStart || !p.StartInTray || !p.Disabled {
+	if p.AutoStart == nil || !*p.AutoStart || !p.StartInTray || !p.Disabled {
 		t.Fatalf("préférences non persistées : %+v", p)
 	}
 	if p.Twinkle == nil || *p.Twinkle {
 		t.Fatalf("préférence Twinkle non persistée : %v", p.Twinkle)
+	}
+}
+
+// TestAutoStartWantedTriState : l'autostart résident est ACTIF par défaut (préférence absente), reste
+// actif quand explicitement posé à true, et n'est coupé que par un refus EXPLICITE (false persisté).
+func TestAutoStartWantedTriState(t *testing.T) {
+	s := newInTemp(t)
+	if err := s.SetPIN("", "123456"); err != nil {
+		t.Fatalf("SetPIN : %v", err)
+	}
+	// Défaut (jamais réglé) : voulu.
+	if !s.AutoStartWanted() {
+		t.Fatal("autostart devrait être ACTIF par défaut (utilitaire résident)")
+	}
+	// Refus explicite : respecté, et mémorisé (pointeur non nil à false, pas omis).
+	if err := s.SetTrayAutoStart(false); err != nil {
+		t.Fatalf("SetTrayAutoStart(false) : %v", err)
+	}
+	if s.AutoStartWanted() {
+		t.Fatal("un refus explicite doit couper l'autostart")
+	}
+	if p := s.TrayPrefs().AutoStart; p == nil || *p {
+		t.Fatalf("le refus explicite doit être persisté (pointeur false), pas omis : %v", p)
+	}
+	// Réactivation explicite.
+	if err := s.SetTrayAutoStart(true); err != nil {
+		t.Fatalf("SetTrayAutoStart(true) : %v", err)
+	}
+	if !s.AutoStartWanted() {
+		t.Fatal("autostart devrait être actif après réactivation")
 	}
 }
 

@@ -175,6 +175,53 @@ func (a *App) SFTPVersions(conn, slug string) (*core.SFTPVersionIndex, error) {
 	return a.svc.SFTPVersions(conn, slug)
 }
 
+// SFTPDiffusionDigest renvoie le digest des diffusions (projets poussés vers un domaine externe) d'une
+// connexion. Lecture seule. FENÊTRE. (contrat lab.apcom 1.2.1, 1.22.19)
+func (a *App) SFTPDiffusionDigest(conn string) (*core.SFTPDiffusionDigest, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.SFTPDiffusionDigest(conn)
+}
+
+// SFTPDiffusionProject renvoie la config détaillée + journal de diffusion d'un projet. Lecture seule. FENÊTRE.
+func (a *App) SFTPDiffusionProject(conn, slug string) (*core.SFTPDiffusion, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.SFTPDiffusionProject(conn, slug)
+}
+
+// SFTPSetDiffusion enregistre/met à jour l'accès SFTP de diffusion d'un projet vers un domaine externe (le
+// secret, s'il est fourni, est scellé côté lab). Écriture → politique PIN de la connexion. FENÊTRE.
+func (a *App) SFTPSetDiffusion(conn, slug, domain, host string, port int, user, auth, secret, passphrase, remotePath, pin string) (*core.SFTPDiffusion, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	cfg := core.SFTPDiffusionConfig{
+		Domain: domain, Host: host, Port: port, User: user, Auth: auth,
+		Secret: secret, Passphrase: passphrase, RemotePath: remotePath,
+	}
+	res, err := a.svc.SFTPSetDiffusion(conn, slug, cfg, pin)
+	if err == nil {
+		a.afterWrite()
+	}
+	return res, err
+}
+
+// SFTPPublishDiffusion déclenche la publication de la maquette vers le domaine (lab exécute l'envoi SFTP,
+// synchrone). Écriture → politique PIN de la connexion. FENÊTRE. (contrat lab.apcom 1.2.3, 1.22.21)
+func (a *App) SFTPPublishDiffusion(conn, slug, ref, by, pin string) (*core.DiffusionPublishResult, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	res, err := a.svc.SFTPPublishDiffusion(conn, slug, ref, by, pin)
+	if err == nil {
+		a.afterWrite()
+	}
+	return res, err
+}
+
 // SFTPGitMapping renvoie, pour une connexion de dépôt, la liste des dossiers accessibles et leur dépôt
 // git lié (source de vérité = le serveur, ex. lab.apcom ; croisé avec les instances git connues). Lecture
 // seule : alimente l'affichage « par dossier » et la mise à jour git par dossier. FENÊTRE.

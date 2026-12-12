@@ -763,6 +763,33 @@ func (r *remote) SFTPVersions(conn, slug string) (*core.SFTPVersionIndex, error)
 	return &idx, err
 }
 
+func (r *remote) SFTPDiffusionDigest(conn string) (*core.SFTPDiffusionDigest, error) {
+	var d core.SFTPDiffusionDigest
+	err := r.call(daemon.OpSFTPDiffusionDigest, daemon.Args{SFTP: conn}, &d)
+	return &d, err
+}
+
+func (r *remote) SFTPDiffusionProject(conn, slug string) (*core.SFTPDiffusion, error) {
+	var d core.SFTPDiffusion
+	err := r.call(daemon.OpSFTPDiffusionProject, daemon.Args{SFTP: conn, Slug: slug}, &d)
+	return &d, err
+}
+
+func (r *remote) SFTPSetDiffusion(conn, slug string, cfg core.SFTPDiffusionConfig) (*core.SFTPDiffusion, error) {
+	var d core.SFTPDiffusion
+	err := r.call(daemon.OpSFTPDiffusionSet, daemon.Args{
+		SFTP: conn, Slug: slug, Domain: cfg.Domain, Host: cfg.Host, Port: cfg.Port,
+		SFTPUser: cfg.User, Auth: cfg.Auth, Secret: cfg.Secret, Passphrase: cfg.Passphrase, RemotePath: cfg.RemotePath,
+	}, &d)
+	return &d, err
+}
+
+func (r *remote) SFTPPublishDiffusion(conn, slug, ref, by string) (*core.DiffusionPublishResult, error) {
+	var d core.DiffusionPublishResult
+	err := r.call(daemon.OpSFTPDiffusionPublish, daemon.Args{SFTP: conn, Slug: slug, SrcRef: ref, By: by}, &d)
+	return &d, err
+}
+
 func (r *remote) SFTPGitMapping(conn string) (*core.SFTPMapping, error) {
 	var m core.SFTPMapping
 	err := r.call(daemon.OpSFTPMapping, daemon.Args{SFTP: conn}, &m)

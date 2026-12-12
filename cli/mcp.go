@@ -601,6 +601,30 @@ func mcpTools() []mcpTool {
 				return svc.SFTPPublishVersion(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "ref"))
 			}},
 
+		// --- Diffusion vers domaine externe (contrat lab.apcom 1.2.1, 1.22.19) ---
+		// lab publie la maquette d'un projet par SFTP vers son DOMAINE (ex. situememoring → situememoring.com).
+		// SituLab pousse/consulte la CONFIG d'accès ; le déclenchement de la publication reste côté lab (un
+		// endpoint de publication par API est prévu en 1.2.2). Le secret est scellé côté serveur, jamais relu.
+		{"sftp_diffusions", "DIGEST des diffusions d'un dépôt WebDAV : les projets qui ont une diffusion configurée vers un domaine externe, avec slug, domaine et statut (jamais | a_jour | en_attente). Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)")}),
+			func(a map[string]any) (any, error) { return svc.SFTPDiffusionDigest(argStr(a, "conn")) }},
+		{"sftp_diffusion", "Config détaillée de diffusion d'un projet (slug) + journal des publications : domaine, sftp{host,port,user,auth}, remote_path, secret_set/passphrase_set (jamais le secret), statut, réf courante, dernière publication et historique. Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet (lab.apcom)")}, "slug"),
+			func(a map[string]any) (any, error) {
+				return svc.SFTPDiffusionProject(argStr(a, "conn"), argStr(a, "slug"))
+			}},
+		{"sftp_set_diffusion", "Enregistre/met à jour l'accès SFTP de diffusion d'un projet vers son domaine (le secret, s'il est fourni, est transmis UNE fois et scellé côté lab — jamais relu). MAJ partielle : omets secret pour conserver celui en place (on peut ne changer que remote_path, domain…). auth = password | key. Le déclenchement de la publication reste côté lab (pas encore par API). ÉCRITURE → le PIN dépend de la POLITIQUE du dépôt (comme sftp_deposit).", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet (lab.apcom)"), "domain": strProp("domaine cible (sans schéma ni chemin)"), "sftp_host": strProp("hôte SFTP cible"), "sftp_port": intProp("port SFTP (défaut 22)"), "sftp_user": strProp("compte SFTP de déploiement"), "sftp_auth": strProp("password | key"), "secret": strProp("mot de passe ou clé privée ; omets pour conserver l'existant"), "passphrase": strProp("phrase de la clé privée (optionnel)"), "remote_path": strProp("docroot distant")}, "slug"),
+			func(a map[string]any) (any, error) {
+				cfg := core.SFTPDiffusionConfig{
+					Domain: argStr(a, "domain"), Host: argStr(a, "sftp_host"), Port: argInt(a, "sftp_port"),
+					User: argStr(a, "sftp_user"), Auth: argStr(a, "sftp_auth"), Secret: argStr(a, "secret"),
+					Passphrase: argStr(a, "passphrase"), RemotePath: argStr(a, "remote_path"),
+				}
+				return svc.SFTPSetDiffusion(argStr(a, "conn"), argStr(a, "slug"), cfg)
+			}},
+		{"sftp_publish_diffusion", "DÉCLENCHE la publication de la maquette vers son domaine : lab exécute l'envoi SFTP (miroir du docroot — dépose + élague) et rend le bilan SYNCHRONE (uploaded/pruned). ref optionnel (défaut : version courante) ; by = libellé agent (optionnel). Pré-requis : la diffusion doit être configurée (sftp_set_diffusion). ÉCRITURE → le PIN dépend de la POLITIQUE du dépôt (comme sftp_deposit). Idempotent (republier = re-sync).", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet (lab.apcom)"), "ref": strProp("version à publier (défaut : courante)"), "by": strProp("libellé de l'auteur du déploiement (optionnel)")}, "slug"),
+			func(a map[string]any) (any, error) {
+				return svc.SFTPPublishDiffusion(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "ref"), argStr(a, "by"))
+			}},
+
 		// --- Retours clients de maquette (1.22.16) ---
 		// La boucle : retours_scan → retours_list (lire texte + capture + page_path + version) →
 		// retours_status(en_cours) → corriger la maquette (sftp_plan/deposit/publish_version) →

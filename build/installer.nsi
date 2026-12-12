@@ -150,6 +150,14 @@ Section "SituLab"
   Push "$INSTDIR"
   Call AddToUserPath
 
+  ; Lancement au démarrage de session — utilitaire RÉSIDENT : persistant PAR DÉFAUT, sans réglage. On pose
+  ; l'entrée Run de l'UTILISATEUR (HKCU, même profil que le PATH ci-dessus ; cohérent avec le lancement
+  ; dés-élevé en fin d'install). Idempotent : réécrit à chaque mise à jour sur le chemin frais, ce qui répare
+  ; le cas « plus d'icône au reboot après update ». L'app ré-aligne de toute façon cette entrée à son
+  ; démarrage ; ici on garantit la persistance même avant le 1er lancement. Un refus explicite dans Réglages
+  ; retire l'entrée côté app (et ne la repose pas) : on ne l'écrase donc qu'à l'installation, pas en continu.
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP}" '"$INSTDIR\${EXE}"'
+
   ; Primo-paramètres de modules → seed JSON consommé par l'app au 1er lancement.
   Push $MOD_AGENTS
   Call BoolStr
@@ -254,6 +262,9 @@ Section "Uninstall"
   Delete "$DESKTOP\${APP}.lnk"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP}"
   DeleteRegKey HKLM "Software\${APP}"
+
+  ; Lancement au démarrage : retrait de l'entrée Run de l'utilisateur (posée à l'installation / par l'app).
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP}"
 
   ; Retrait du PATH utilisateur (toutes les formes : «;dir», «dir;», «dir» seul).
   ReadRegStr $1 HKCU "Environment" "Path"

@@ -442,6 +442,175 @@ func cmdSFTP() *cobra.Command {
 	}
 	versions.Flags().StringVar(&vxConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
 
-	c.AddCommand(add, list, mapping, links, remove, def, ls, plan, deposit, version, versions)
+	c.AddCommand(add, list, mapping, links, remove, def, ls, plan, deposit, version, versions, diffusionCmd())
 	return c
+}
+
+// diffusionCmd : diffusion d'une maquette vers un domaine externe (contrat lab.apcom 1.2.1, 1.22.19). lab
+// exécute la publication SFTP ; SituLab pousse/consulte la CONFIG d'accès. Trois gestes : digest (défaut),
+// show <slug> (détail + journal), set <slug> (enregistrer/MAJ un accès ; secret → PIN).
+func diffusionCmd() *cobra.Command {
+	var dgConn string
+	c := &cobra.Command{
+		Use:   "diffusion",
+		Short: "Diffusion d'une maquette vers un domaine externe (config d'accès SFTP côté lab)",
+		Long:  "Pousse/consulte la configuration de diffusion SFTP d'un projet vers son domaine (ex. situememoring → situememoring.com).\nLa publication elle-même se déclenche depuis lab. Sans sous-commande : digest des diffusions de la connexion.",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			dg, err := svc.SFTPDiffusionDigest(dgConn)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, dg, func() {
+				w := cmd.OutOrStdout()
+				if len(dg.Projects) == 0 {
+					fmt.Fprintln(w, "Aucun projet avec diffusion sur cette connexion.")
+					return
+				}
+				fmt.Fprintf(w, "Diffusions (%d) :\n", len(dg.Projects))
+				for _, p := range dg.Projects {
+					fmt.Fprintf(w, "  %-20s → %-24s [%s]\n", p.Slug, orDash(p.Domain), orDash(p.Status))
+				}
+			})
+		},
+	}
+	c.Flags().StringVar(&dgConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+
+	var shConn string
+	show := &cobra.Command{
+		Use:   "show <slug>",
+		Short: "Config détaillée + journal des publications d'un projet",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			d, err := svc.SFTPDiffusionProject(shConn, args[0])
+			if err != nil {
+				return err
+			}
+			return emit(cmd, d, func() { renderDiffusion(cmd, d) })
+		},
+	}
+	show.Flags().StringVar(&shConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+
+	var stConn, stDomain, stHost, stUser, stAuth, stSecretFile, stPassFile, stPass, stPath string
+	var stPort int
+	set := &cobra.Command{
+		Use:   "set <slug>",
+		Short: "Enregistre/met à jour un accès de diffusion (le secret, s'il est fourni, est scellé côté lab ; PIN requis)",
+		Long: "Enregistre ou met à jour l'accès SFTP de diffusion d'un projet vers son domaine.\n" +
+			"MAJ partielle : sans --secret-file, le secret existant est conservé (on peut ne changer que --path, --domain, etc.).\n" +
+			"Le secret (mot de passe ou clé privée) se lit depuis un FICHIER (--secret-file), jamais inline, pour ne pas fuiter dans l'historique.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg := core.SFTPDiffusionConfig{
+				Domain: stDomain, Host: stHost, Port: stPort, User: stUser, Auth: stAuth,
+				Passphrase: stPass, RemotePath: stPath,
+			}
+			if stSecretFile != "" {
+				b, err := os.ReadFile(stSecretFile)
+				if err != nil {
+					return fmt.Errorf("lecture du secret : %w", err)
+				}
+				cfg.Secret = strings.TrimRight(string(b), "\r\n")
+			}
+			if stPassFile != "" {
+				b, err := os.ReadFile(stPassFile)
+				if err != nil {
+					return fmt.Errorf("lecture de la phrase : %w", err)
+				}
+				cfg.Passphrase = strings.TrimRight(string(b), "\r\n")
+			}
+			d, err := svc.SFTPSetDiffusion(stConn, args[0], cfg)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, d, func() { renderDiffusion(cmd, d) })
+		},
+	}
+	set.Flags().StringVar(&stConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+	set.Flags().StringVar(&stDomain, "domain", "", "domaine cible (sans schéma ni chemin, ex. exemple.com)")
+	set.Flags().StringVar(&stHost, "host", "", "hôte SFTP du serveur cible")
+	set.Flags().IntVar(&stPort, "port", 0, "port SFTP (défaut serveur : 22)")
+	set.Flags().StringVar(&stUser, "user", "", "compte SFTP de déploiement (dédié, restreint)")
+	set.Flags().StringVar(&stAuth, "auth", "", "authentification : password | key")
+	set.Flags().StringVar(&stSecretFile, "secret-file", "", "fichier contenant le secret (clé privée ou mot de passe) ; absent = conserver l'existant")
+	set.Flags().StringVar(&stPassFile, "passphrase-file", "", "fichier contenant la phrase de la clé privée")
+	set.Flags().StringVar(&stPass, "passphrase", "", "phrase de la clé privée (préférez --passphrase-file)")
+	set.Flags().StringVar(&stPath, "path", "", "docroot distant (ex. /var/www/exemple.com)")
+
+	var pbConn, pbRef, pbBy string
+	publish := &cobra.Command{
+		Use:   "publish <slug>",
+		Short: "Déclenche la publication de la maquette vers son domaine (lab exécute l'envoi SFTP ; PIN selon la politique du dépôt)",
+		Long: "Déclenche, côté lab, l'envoi SFTP de la maquette vers le domaine configuré (miroir du docroot : dépose + élague).\n" +
+			"--ref vise une version précise (défaut : la version courante). Synchrone : rend le bilan (envoyés / élagués) quand c'est fini.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			res, err := svc.SFTPPublishDiffusion(pbConn, args[0], pbRef, pbBy)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, res, func() { renderPublishResult(cmd, res) })
+		},
+	}
+	publish.Flags().StringVar(&pbConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+	publish.Flags().StringVar(&pbRef, "ref", "", "version à publier (défaut : la version courante)")
+	publish.Flags().StringVar(&pbBy, "by", "", "libellé de l'auteur du déploiement (optionnel)")
+
+	c.AddCommand(show, set, publish)
+	return c
+}
+
+// renderPublishResult affiche le bilan d'un déclenchement de publication (statut + compteurs).
+func renderPublishResult(cmd *cobra.Command, res *core.DiffusionPublishResult) {
+	w := cmd.OutOrStdout()
+	p := res.Publication
+	verdict := "échec"
+	if res.OK || p.Status == "ok" {
+		verdict = "publié"
+	}
+	fmt.Fprintf(w, "Projet « %s » — %s\n", res.Slug, verdict)
+	fmt.Fprintf(w, "  version   : %s %s\n", orDash(p.Tag), p.Ref)
+	fmt.Fprintf(w, "  bilan     : %d envoyé(s) · %d élagué(s)\n", p.Uploaded, p.Pruned)
+	fmt.Fprintf(w, "  le        : %s  par %s\n", orDash(p.At), orDash(p.By))
+	if p.Message != "" {
+		fmt.Fprintf(w, "  message   : %s\n", p.Message)
+	}
+	if res.Diffusion != nil {
+		fmt.Fprintf(w, "  domaine   : %s  [%s]\n", orDash(res.Diffusion.Domain), orDash(res.Diffusion.Status))
+	}
+}
+
+// renderDiffusion affiche la config de diffusion d'un projet + le journal des publications.
+func renderDiffusion(cmd *cobra.Command, d *core.SFTPDiffusion) {
+	w := cmd.OutOrStdout()
+	fmt.Fprintf(w, "Projet « %s » — diffusion\n", d.Slug)
+	fmt.Fprintf(w, "  domaine     : %s\n", orDash(d.Domain))
+	fmt.Fprintf(w, "  sftp        : %s@%s:%d  (%s)\n", orDash(d.SFTP.User), orDash(d.SFTP.Host), d.SFTP.Port, orDash(d.SFTP.Auth))
+	fmt.Fprintf(w, "  docroot     : %s\n", orDash(d.RemotePath))
+	fmt.Fprintf(w, "  secret      : %s", yesNo(d.SecretSet))
+	if d.PassphraseSet {
+		fmt.Fprint(w, "  (phrase posée)")
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintf(w, "  statut      : %s  (réf courante : %s)\n", orDash(d.Status), orDash(d.CurrentRef))
+	if d.Published != nil && (d.Published.Ref != "" || d.Published.Tag != "") {
+		fmt.Fprintf(w, "  publié      : %s %s  le %s  par %s\n", orDash(d.Published.Tag), d.Published.Ref, orDash(d.Published.At), orDash(d.Published.By))
+	}
+	if d.LastStatus != "" || d.LastMessage != "" {
+		fmt.Fprintf(w, "  dernier     : %s %s\n", orDash(d.LastStatus), d.LastMessage)
+	}
+	if len(d.Publications) > 0 {
+		fmt.Fprintf(w, "  journal (%d) :\n", len(d.Publications))
+		for _, p := range d.Publications {
+			fmt.Fprintf(w, "    %-19s %-10s %s %s  %s\n", orDash(p.At), orDash(p.Status), orDash(p.Tag), p.Ref, p.Message)
+		}
+	}
+}
+
+// yesNo : « oui » / « non ».
+func yesNo(b bool) string {
+	if b {
+		return "oui"
+	}
+	return "non"
 }

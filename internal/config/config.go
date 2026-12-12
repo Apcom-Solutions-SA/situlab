@@ -121,7 +121,7 @@ type Config struct {
 // TrayPrefs : réglages de l'icône résidente de la zone de notification (1.22.13). Tous optionnels,
 // défauts raisonnables quand absents (voir les accesseurs du cœur, internal/core/tray.go).
 type TrayPrefs struct {
-	AutoStart   bool  `json:"autostart,omitempty"`     // lancer SituLab à l'ouverture de session (autostart OS)
+	AutoStart   *bool `json:"autostart,omitempty"`     // lancer SituLab à l'ouverture de session (autostart OS) ; nil = ACTIF par défaut (utilitaire résident), false = refus explicite de l'utilisateur
 	StartInTray bool  `json:"start_in_tray,omitempty"` // démarrer replié en tiroir (aucune fenêtre au lancement)
 	Twinkle     *bool `json:"twinkle,omitempty"`       // scintillement du picto déverrouillé ; nil = activé par défaut
 	Disabled    bool  `json:"disabled,omitempty"`      // désactiver complètement le picto résident (fenêtre classique)

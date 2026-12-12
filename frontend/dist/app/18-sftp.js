@@ -86,6 +86,7 @@ async function sftpRenderBody() {
   body.innerHTML = tabs + `<div id="sftp-main"><div class="skeleton"></div></div>`;
   body.querySelectorAll("[data-conn]").forEach((b) => b.onclick = () => { sftpUI.conn = b.dataset.conn; sftpUI.view = "grid"; sftpUI.dir = null; sftpRenderBody(); });
   if (sftpUI.view === "retours") sftpRenderRetours(c);
+  else if (sftpUI.view === "diffusion") sftpRenderDiffusion(c);
   else if (sftpUI.view === "detail" && sftpUI.dir != null) sftpRenderDetail(c, sftpUI.dir);
   else sftpRenderGrid(c);
 }
@@ -212,7 +213,7 @@ function sftpFolderCard(f, retBySlug) {
         <button class="btn btn-ghost btn-sm sfcard-do" data-act="deposit">${ico("upload", 12)} Déposer</button>
         ${syncBtn}${verBtn}
       </span>
-      <span class="sfcard-acts-nav">${openLink}<button class="sflink" data-act="liaison">${ico("link", 12)} Liaison git</button></span>
+      <span class="sfcard-acts-nav">${openLink}<button class="sflink" data-act="liaison">${ico("link", 12)} Liaison git</button><button class="sflink sflink-diff" data-act="diffusion" title="Diffuser cette maquette vers son domaine (publication SFTP pilotée par lab)">${ico("globe", 12)} Diffusion</button></span>
     </footer>
   </article>`;
 }
@@ -226,11 +227,129 @@ function sftpCardAction(c, f, act) {
     case "open": return f.git_url ? openGitRepoFromWebDAV(f.git_url, f.known_instance) : null;
     case "liaison": return sftpLiaisonModal(c, f);
     case "retours": return sftpOpenRetours(c, f.slug || f.dir || "");
+    case "diffusion": return sftpOpenDiffusion(c, f.slug || f.dir || "", f.name || f.slug || f.dir || "");
     default: return sftpOpenDetail(c, f.dir || "");
   }
 }
 
 function sftpOpenDetail(c, dir) { sftpUI.view = "detail"; sftpUI.dir = dir; sftpRenderBody(); }
+
+// --- Diffusion vers un domaine externe (1.22.21, contrat lab 1.2.3) ---
+// lab EXÉCUTE l'envoi SFTP (miroir du docroot) ; SituLab pilote et montre : état de la cible, bilan de
+// la dernière publication, journal, et déclenchement « Publier » (PIN selon la politique du dépôt).
+const DIFF_STATUS = {
+  a_jour:     { label: "À jour",        tone: "ok",   ico: "check" },
+  en_attente: { label: "En attente",    tone: "wait", ico: "clock" },
+  jamais:     { label: "Jamais publié", tone: "idle", ico: "globe" },
+};
+function diffStatusOf(s) { return DIFF_STATUS[s] || { label: s || "—", tone: "idle", ico: "globe" }; }
+
+function sftpOpenDiffusion(c, slug, name) {
+  sftpUI.view = "diffusion"; sftpUI.diffSlug = slug || ""; sftpUI.diffName = name || slug || ""; sftpUI.conn = c.name;
+  sftpRenderBody();
+}
+
+async function sftpRenderDiffusion(c) {
+  const host = el("sftp-main"); if (!host) return;
+  const name = sftpUI.diffName || sftpUI.diffSlug;
+  host.innerHTML = `<div class="sfd"><div class="sfd-top"><button class="btn btn-ghost btn-sm" id="diff-back">${ico("chevronLeft", 14)} Tous les dossiers</button></div><div id="diff-body"><div class="skeleton"></div></div></div>`;
+  el("diff-back").onclick = () => { sftpUI.view = "grid"; sftpRenderBody(); };
+  const body = el("diff-body");
+  let d = null;
+  try { d = await App().SFTPDiffusionProject(c.name, sftpUI.diffSlug); }
+  catch (e) {
+    if (isLocked(e)) return handleLock();
+    body.innerHTML = blankslate(ico("globe", 28), "Pas de diffusion",
+      `${esc(cleanErr(e))}<br><span class="muted">Configurez-la dans lab.apcom (onglet Diffusion) ou via <code>situlab sftp diffusion set ${esc(sftpUI.diffSlug)}</code>.</span>`);
+    return;
+  }
+  sftpDiffusionPaint(c, d, name);
+}
+
+function sftpDiffusionPaint(c, d, name) {
+  const body = el("diff-body"); if (!body) return;
+  const st = diffStatusOf(d.status);
+  const sftp = d.sftp || {};
+  const ready = !!d.secret_set && !!d.domain;
+  const configured = !!d.domain || !!sftp.host;
+  const pubs = d.publications || [];
+
+  const hero = `<div class="diff-hero tone-${st.tone}">
+      <div class="diff-hero-main">
+        <span class="diff-hero-eyebrow">${ico("globe", 12)} Domaine propre</span>
+        <div class="diff-hero-domain">${d.domain ? esc(d.domain) : `<span class="muted">non configuré</span>`}</div>
+        <div class="diff-hero-sub">${esc(name)} <span class="muted">· ${esc(d.slug)}</span></div>
+      </div>
+      <div class="diff-hero-side">
+        <span class="diff-pill ${st.tone}">${ico(st.ico, 12)} ${st.label}</span>
+        ${d.current_ref ? `<span class="diff-ref">${ico("tag", 11)} ${esc(d.current_ref)}</span>` : ""}
+      </div>
+    </div>`;
+
+  const specs = `<div class="diff-specs">
+      ${diffSpec("Hôte SFTP", sftp.host ? `${esc(sftp.user || "")}@${esc(sftp.host)}${sftp.port ? ":" + sftp.port : ""}` : "—")}
+      ${diffSpec("Auth", sftp.auth === "key" ? "clé privée" : sftp.auth === "password" ? "mot de passe" : "—")}
+      ${diffSpec("Docroot", d.remote_path ? `<code>${esc(d.remote_path)}</code>` : "—")}
+      ${diffSpec("Secret", d.secret_set ? `<span class="diff-ok">${ico("lock", 11)} scellé</span>` : `<span class="diff-ko">absent</span>`)}
+    </div>`;
+
+  const action = configured
+    ? `<div class="diff-cta">
+        <button class="btn btn-primary diff-publish" id="diff-pub"${ready ? "" : " disabled"}>${ico("upload", 14)} Publier maintenant</button>
+        <span class="diff-cta-note">${ready
+          ? "Miroir du docroot : dépose la version courante et élague les fichiers absents."
+          : "Secret absent — enregistrez-le (lab, ou <code>sftp diffusion set</code>) avant de publier."}</span>
+      </div>`
+    : "";
+
+  const journal = pubs.length
+    ? `<div class="diff-journal"><div class="diff-journal-h">${ico("clock", 13)} Journal des publications</div>${pubs.map(sftpDiffPubRow).join("")}</div>`
+    : `<div class="diff-journal empty">${ico("clock", 16)} Aucune publication pour l'instant.</div>`;
+
+  body.innerHTML = `<div class="diff-wrap">
+      <div class="diff-head"><div class="diff-ttl">${ico("globe", 18)} <b>Diffusion</b></div>
+        ${d.domain ? `<button class="btn btn-ghost btn-sm" data-openurl="https://${esc(d.domain)}">${ico("globe", 13)} Ouvrir le site ↗</button>` : ""}</div>
+      ${hero}${specs}${action}${journal}</div>`;
+
+  const ou = body.querySelector("[data-openurl]"); if (ou) ou.onclick = () => safeOpenURL(ou.dataset.openurl);
+  const pb = el("diff-pub"); if (pb && ready) pb.onclick = () => sftpPublishDiffusionFlow(c, d, name);
+}
+
+function diffSpec(label, val) {
+  return `<div class="diff-spec"><span class="diff-spec-l">${esc(label)}</span><span class="diff-spec-v">${val}</span></div>`;
+}
+
+function sftpDiffPubRow(p) {
+  const ok = (p.status || "ok") === "ok";
+  return `<div class="diff-pub-row ${ok ? "ok" : "err"}">
+      <span class="diff-pub-dot" aria-hidden="true"></span>
+      <span class="diff-pub-when">${esc(sftpFmtSync(p.at) || p.at || "—")}</span>
+      <span class="diff-pub-ref">${p.tag ? esc(p.tag) : esc(p.ref || "—")}</span>
+      <span class="diff-pub-counts">${ico("upload", 10)} ${p.uploaded || 0} env. · ${p.pruned || 0} élag.</span>
+      <span class="diff-pub-by muted">${esc(p.by || "")}</span>
+      ${(!ok && p.message) ? `<span class="diff-pub-msg">${esc(p.message)}</span>` : ""}
+    </div>`;
+}
+
+// sftpPublishDiffusionFlow : confirme la réf (défaut = version courante) puis déclenche la publication
+// sous PIN. lab exécute l'envoi SFTP synchrone ; au retour, on recharge le détail (journal frais).
+function sftpPublishDiffusionFlow(c, d, name) {
+  const defRef = d.current_ref || "";
+  openModal("Publier vers " + (d.domain || name), `<div class="field">
+    <div class="callout">${ico("globe", 13)} <b>${esc(d.domain || "domaine")}</b> <span class="muted">· miroir de <code>${esc(d.remote_path || "docroot")}</code></span></div>
+    <label>Version à publier</label>
+    <input id="dpb-ref" class="inp" value="${esc(defRef)}" placeholder="version courante (défaut)" autocomplete="off" />
+    <p class="muted" style="margin-top:8px">${ico("info", 12)} lab envoie le snapshot figé par SFTP : dépose les fichiers et <b>élague</b> ceux absents du snapshot.</p>
+  </div>`, async () => {
+    const ref = (el("dpb-ref").value || "").trim();
+    pinConfirm(`Publier la maquette « ${d.slug} » vers ${d.domain || "son domaine"}`, async (pin) => {
+      const res = await App().SFTPPublishDiffusion(c.name, d.slug, ref, "", pin || "");
+      const p = (res && res.publication) || {};
+      toast(`Publié : ${p.uploaded || 0} envoyé(s), ${p.pruned || 0} élagué(s)`, "ok");
+      sftpRenderDiffusion(c);
+    });
+  });
+}
 
 // sftpPublishVersionModal : publier une VERSION de maquette d'un projet git-lié (1.22.14). Choix de la
 // réf (tag/commit), simulation, puis dépôt .versions/<ref>/ + enregistrement lab. Le PIN suit la

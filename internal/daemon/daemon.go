@@ -771,6 +771,36 @@ func (d *Daemon) dispatch(op string, a Args) (any, error) {
 		return d.withSession(func() (any, error) {
 			return d.svc.SFTPVersions(a.SFTP, a.Slug)
 		})
+	case OpSFTPDiffusionDigest:
+		return d.withSession(func() (any, error) {
+			return d.svc.SFTPDiffusionDigest(a.SFTP)
+		})
+	case OpSFTPDiffusionProject:
+		return d.withSession(func() (any, error) {
+			return d.svc.SFTPDiffusionProject(a.SFTP, a.Slug)
+		})
+	case OpSFTPDiffusionSet:
+		reason := "Autoriser l'enregistrement de l'accès de diffusion du projet « " + a.Slug + " »"
+		if a.Domain != "" {
+			reason += " vers « " + a.Domain + " »"
+		}
+		reason += " sur « " + a.SFTP + " »"
+		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			cfg := core.SFTPDiffusionConfig{
+				Domain: a.Domain, Host: a.Host, Port: a.Port, User: a.SFTPUser, Auth: a.Auth,
+				Secret: a.Secret, Passphrase: a.Passphrase, RemotePath: a.RemotePath,
+			}
+			return d.svc.SFTPSetDiffusion(a.SFTP, a.Slug, cfg, pin)
+		})
+	case OpSFTPDiffusionPublish:
+		ref := a.SrcRef
+		if ref == "" {
+			ref = "version courante"
+		}
+		reason := "Autoriser la PUBLICATION de la maquette « " + a.Slug + " » (" + ref + ") vers son domaine, via « " + a.SFTP + " »"
+		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			return d.svc.SFTPPublishDiffusion(a.SFTP, a.Slug, a.SrcRef, a.By, pin)
+		})
 
 	// --- Retours clients de maquette (1.22.16) ---
 	case OpRetoursDigest:

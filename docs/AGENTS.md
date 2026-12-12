@@ -3,7 +3,7 @@
 > Court par choix. **SituLab EST la carte** : interroge-le (`situlab map`, `--output json`,
 > `situlab <groupe> --help`) au lieu de deviner. Ce fichier cadre et oriente ; il ne recopie pas la
 > référence des commandes, qui vit dans `situlab --help`, toujours à jour. Lisible aussi dans l'app
-> (menu *Aide*). Binaire : `situlab` (Windows : `situlab.exe`). Version : **1.22.18**.
+> (menu *Aide*). Binaire : `situlab` (Windows : `situlab.exe`). Version : **1.22.21**.
 
 ## Si tu es l'agent IA, commence ici
 
@@ -100,6 +100,19 @@
   Pour prendre en charge des retours : **ouvre d'abord le spoke référent** (`spoke open <spoke>`, lis son
   fichier de lancement), puis branche-toi sur `retours list`/`retours show` du dépôt. Le lanceur *Dire
   bonjour à mon agent ▸ onglet WebDAV* compose ce message tout prêt.
+- **Diffusion vers un domaine externe (1.22.19, publish 1.22.21).** lab peut **publier** la maquette d'un projet
+  par **SFTP** vers son **domaine** (ex. `situememoring` → `situememoring.com`, compte `situ-deploy`). SituLab
+  pousse/consulte la **config d'accès** ET **déclenche** désormais la publication. Lecture : `situlab sftp
+  diffusion` (digest), `sftp diffusion show <slug>` (détail + journal : `uploaded`/`pruned`, statut, dernière
+  publication) ; MCP `sftp_diffusions` / `sftp_diffusion`. Enregistrer/MAJ un accès : `sftp diffusion set <slug>
+  --domain --host --user --auth key|password --secret-file <fichier> --path <docroot>` (MCP `sftp_set_diffusion`)
+  — le **secret** est transmis **une fois** et **scellé** côté lab (jamais relu) ; **MAJ partielle** : sans secret,
+  l'existant est conservé. **Publier** (contrat lab 1.2.3) : `sftp diffusion publish <slug> [--ref <version>] [--by
+  <libellé>]` (MCP `sftp_publish_diffusion`) — lab exécute l'envoi SFTP **synchrone**, **miroir du docroot**
+  (dépose + **élague**) et rend le bilan `uploaded`/`pruned` ; `--ref` défaut = version **courante** ; idempotent
+  (republier = re-sync). **Toute écriture (set, publish) → la politique PIN du dépôt WebDAV.** Pré-requis du
+  publish : la diffusion doit être **configurée** (sinon 409). Procédure : provisionne un compte SFTP dédié et
+  restreint sur l'hôte, `set` l'accès, vérifie (`secret_set=true`), puis `publish`.
 - **local ↔ atelier ↔ vitrine.** Le clone **local** a pour `origin` l'**atelier** (lien **EXACT**, même
   URL). La **vitrine** (production) est un dépôt **séparé**, alimenté par **promotion** (version ou tag)
   sous PIN, **jamais** par un push direct. Le local ne « connaît » que son atelier.

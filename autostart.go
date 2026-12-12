@@ -8,12 +8,13 @@ package main
 // par applyAutoStart (registre Windows / LaunchAgent macOS / autostart XDG Linux), la préférence est
 // persistée dans la config. Réglé depuis la fenêtre (Réglages) ; l'utilisateur garde la main.
 
-// AutoStartEnabled renvoie la préférence persistée (reflet de ce que SituLab a posé côté OS).
+// AutoStartEnabled renvoie l'état voulu du lancement au démarrage. Défaut ACTIF (utilitaire résident) :
+// le commutateur Réglages s'affiche donc à ON tant que l'utilisateur ne l'a pas explicitement coupé.
 func (a *App) AutoStartEnabled() (bool, error) {
 	if err := a.ready(); err != nil {
 		return false, err
 	}
-	return a.svc.TrayPrefs().AutoStart, nil
+	return a.svc.AutoStartWanted(), nil
 }
 
 // SetAutoStart (dé)active le lancement au démarrage : pose/retire l'entrée OS PUIS persiste la préférence.

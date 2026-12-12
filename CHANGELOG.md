@@ -2,6 +2,37 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.22.21] — 2026-12-12
+
+Cycle **1.22**. **Diffusion : déclencher la publication + interface dédiée** (contrat lab.apcom **1.2.3**). Après avoir câblé la **configuration** d'accès en 1.22.19, SituLab **déclenche** désormais la publication de la maquette vers son domaine, lit le **journal** enrichi, et offre un **panneau Diffusion** dans l'interface Dépôt WebDAV. Plus un correctif d'affichage de la matrice Dépôts git. Aucune évolution côté sécurité (reste sur Go 1.27.5).
+
+### Ajouté
+
+- **Publier vers le domaine (agent + fenêtre).** `situlab sftp diffusion publish <slug> [--ref <version>] [--by <libellé>]` (MCP `sftp_publish_diffusion`) déclenche, côté lab, l'envoi SFTP **synchrone** de la maquette : **miroir du docroot** (dépose + **élague**), bilan `uploaded`/`pruned` rendu à la fin. `--ref` défaut = version **courante** ; idempotent (republier = re-synchronisation). **Écriture distante → la politique PIN du dépôt WebDAV** (sans PIN | PIN | interdiction). Pré-requis : diffusion **configurée** (sinon le serveur répond « non configurée »). Le journal des publications porte désormais `uploaded`/`pruned` (alias historiques `files_sent`/`files_pruned`/`actor`/`created_at` tolérés).
+- **Panneau Diffusion dans l'interface Dépôt WebDAV.** Chaque carte projet ouvre une vue dédiée : **héro** du domaine (état `à jour` / `en attente` / `jamais publié`, version courante), tuiles de **config** (hôte SFTP, auth, docroot, secret scellé), bouton **Publier maintenant** (désactivé si le secret n'est pas posé), et **journal** des publications (date, version, envoyés/élagués, auteur). Rendu soigné, cohérent avec la charte ; la **configuration du secret** reste côté lab / CLI.
+
+### Corrigé
+
+- **Matrice Dépôts git : plus de troncage.** Les colonnes LOCAL / ATELIER / VITRINE débordaient (scroll horizontal, vitrine coupée) sur une fenêtre standard. La grille devient **responsive** : les colonnes se **rétractent** pour épouser la largeur (les libellés de branche s'ellipsent, nom complet au survol), les **trois piliers restent toujours visibles** — sans agrandir la fenêtre.
+
+## [1.22.20] — 2026-12-12
+
+Cycle **1.22**. **Persistance de l'utilitaire résident**. SituLab étant un **résident** de la zone de notification, il doit se **relancer tout seul** à l'ouverture de session — sans aucun réglage. Jusqu'ici le lancement au démarrage était désactivé par défaut et ne se réparait pas après une mise à jour (binaire remplacé) : au reboot, plus d'icône. Corrigé. Aucune évolution côté sécurité (reste sur Go 1.27.5).
+
+### Corrigé
+
+- **Lancement au démarrage ACTIF par défaut, auto-réparé.** La préférence passe en **tri-état** (`autostart` : absent = **actif par défaut**, `true` = actif, `false` = **refus explicite** de l'utilisateur, respecté). À **chaque ouverture**, SituLab **ré-aligne** l'entrée de démarrage de l'OS (registre `HKCU\…\Run` sous Windows) sur le chemin **courant** de son exécutable : une mise à jour ou un déplacement du binaire ne casse plus la persistance (c'était la cause du « plus d'icône au redémarrage après mise à jour »). L'app tourne avec les droits de l'utilisateur → bon profil. Best-effort : n'empêche jamais le démarrage.
+- **Installateur : entrée de démarrage posée dès l'installation.** L'installateur Windows (NSIS) écrit l'entrée `Run` de l'utilisateur vers le binaire installé (et la retire à la désinstallation), garantissant la persistance **même avant le premier lancement**. Cohérent avec le PATH utilisateur déjà posé. Le commutateur **Réglages ▸ Lancer au démarrage** reste disponible pour un refus explicite ; il s'affiche désormais à **ON** par défaut (reflet fidèle).
+
+## [1.22.19] — 2026-12-11
+
+Cycle **1.22**. **Diffusion vers un domaine externe** (contrat lab.apcom **1.2.1**) : lab peut publier la maquette d'un projet par **SFTP** vers son propre **domaine** ; SituLab permet à l'agent de **pousser et consulter la configuration d'accès** de cette diffusion. Le **déclenchement** de la publication reste **côté lab** (un endpoint de publication par API est annoncé pour 1.2.2). Aucune évolution côté sécurité (reste sur Go 1.27.5).
+
+### Ajouté
+
+- **Config de diffusion SFTP (lecture).** `situlab sftp diffusion` affiche le **digest** des projets ayant une diffusion (slug, domaine, statut `jamais | a_jour | en_attente`) ; `sftp diffusion show <slug>` détaille un projet — domaine, `sftp{host,port,user,auth}`, `remote_path`, `secret_set`/`passphrase_set` (jamais le secret), statut, réf courante, dernière publication et **journal** des publications. MCP : `sftp_diffusions`, `sftp_diffusion`. Auth = la **clé de dépôt** WebDAV (comme mapping/version/retours).
+- **Enregistrer/mettre à jour un accès de diffusion (écriture).** `situlab sftp diffusion set <slug> --domain --host --port --user --auth key|password --secret-file <fichier> --passphrase-file <fichier> --path <docroot>` (MCP : `sftp_set_diffusion`). Le **secret** (clé privée ou mot de passe) est transmis **une seule fois** et **scellé** côté lab — jamais relu ; en CLI il se lit depuis un **fichier** (jamais inline). **MAJ partielle** : sans secret, l'existant est **conservé** (on peut ne changer que `--path`, `--domain`, etc.). Validation locale : domaine sans schéma ni chemin, `remote_path` non vide ni racine ni `..`, `auth` ∈ {password, key}. **Écriture distante → la politique PIN du dépôt WebDAV** (sans PIN | PIN | interdiction). Après succès, l'état est **relu** (round-trip) pour confirmer `secret_set`/statut.
+
 ## [1.22.18] — 2026-12-11
 
 Cycle **1.22**. **Retours de maquette, suite** (contrat lab.apcom **1.1.2**) : l'agent perçoit désormais les **dessins** du client sur la maquette et les **versions impliquées** par un retour, un **5ᵉ statut** `en_attente` arrive, le message « Dire bonjour à mon agent » (onglet WebDAV) **contextualise plus large** sans orienter le travail, et la fenêtre de **PIN se replie proprement** dans la miniature. Aucune évolution côté sécurité (reste sur Go 1.27.5).
