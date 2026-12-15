@@ -236,6 +236,26 @@ func intProp(desc string) map[string]any {
 func boolProp(desc string) map[string]any {
 	return map[string]any{"type": "boolean", "description": desc}
 }
+func objProp(desc string) map[string]any {
+	return map[string]any{"type": "object", "description": desc}
+}
+
+// argJSON extrait un argument « objet » et le rend en chaîne JSON compacte : un client MCP l'envoie en
+// objet natif (map), un autre en chaîne JSON — les deux sont acceptés. Vide si absent.
+func argJSON(a map[string]any, k string) string {
+	switch v := a[k].(type) {
+	case nil:
+		return ""
+	case string:
+		return v
+	default:
+		b, err := json.Marshal(v)
+		if err != nil {
+			return ""
+		}
+		return string(b)
+	}
+}
 
 var instProp = strProp("Instance ciblée (vide = instance par défaut).")
 
@@ -648,6 +668,36 @@ func mcpTools() []mcpTool {
 		{"retours_reply", "RÉPOND à un fil (commentaire dev, lié à la correction). status optionnel pour clore/suspendre en répondant (nouveau | en_cours | en_attente | resolu | abandonne). version optionnelle : la réf de version SUR LAQUELLE tu as traité — renseigne-la quand tu publies/travailles sur une version précise (elle alimente les versions du fil). Écriture : le PIN dépend de la POLITIQUE du dépôt. body ≤ 8000 caractères ; author optionnel.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "id": strProp("identifiant du fil"), "body": strProp("commentaire dev"), "status": strProp("nouveau | en_cours | en_attente | resolu | abandonne (optionnel)"), "version": strProp("réf de version traitée (optionnel, [A-Za-z0-9._-] ≤64)"), "author": strProp("auteur affiché (optionnel)")}, "id", "body"),
 			func(a map[string]any) (any, error) {
 				return svc.RetourReply(argStr(a, "conn"), argStr(a, "id"), argStr(a, "body"), argStr(a, "status"), argStr(a, "author"), argStr(a, "version"))
+			}},
+
+		// --- Passerelle DONNÉES médiée (lab.apcom 2.0, 1.24) ---
+		// Un projet « logiciel » a un backend de données dédié derrière lab. Tu n'en as JAMAIS la clé :
+		// SituLab relaie tes appels avec SA clé nominative, cloisonné par projet. Commence TOUJOURS par
+		// labdata_agent (agent.md = ta source de vérité : DATA_API, modèle, FIELD_TYPES, règles d'accès).
+		// Lectures sans PIN ; écritures (create/update/delete) → PIN selon la POLITIQUE du dépôt WebDAV.
+		{"labdata_agent", "Sert agent.md du projet (slug) : TA SOURCE DE VÉRITÉ. Décrit META/TRANSPORT/STACK/DATA_API/FIELD_TYPES/ACCESS_RULES/DATA_MODEL/METHOD, régénéré par lab au fil du modèle. Lis-le AVANT toute opération de données ; ne le réécris pas. Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet (lab.apcom)")}, "slug"),
+			func(a map[string]any) (any, error) { return svc.LabdataAgentDoc(argStr(a, "conn"), argStr(a, "slug")) }},
+		{"labdata_health", "Sonde le backend de données du projet (slug) : disponible, ou en cours de démarrage (lab le démarre à la volée — réessaie alors). Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet")}, "slug"),
+			func(a map[string]any) (any, error) { return svc.LabdataHealth(argStr(a, "conn"), argStr(a, "slug")) }},
+		{"labdata_list", "Liste les enregistrements d'une collection (page PocketBase : page/perPage/totalItems/totalPages/items[]). filter et sort = requête PocketBase standard (voir agent.md pour le modèle). Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "coll": strProp("nom de la collection"), "page": intProp("numéro de page (optionnel)"), "per_page": intProp("taille de page (optionnel)"), "filter": strProp("filtre PocketBase (optionnel)"), "sort": strProp("tri PocketBase (optionnel)")}, "slug", "coll"),
+			func(a map[string]any) (any, error) {
+				return svc.LabdataList(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argInt(a, "page"), argInt(a, "per_page"), argStr(a, "filter"), argStr(a, "sort"))
+			}},
+		{"labdata_get", "Récupère un enregistrement par identifiant (champs bruts). Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "coll": strProp("nom de la collection"), "id": strProp("identifiant de l'enregistrement")}, "slug", "coll", "id"),
+			func(a map[string]any) (any, error) {
+				return svc.LabdataGet(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argStr(a, "id"))
+			}},
+		{"labdata_create", "CRÉE un enregistrement dans une collection. data = objet des champs (conforme à FIELD_TYPES d'agent.md). Écriture : PIN selon la POLITIQUE du dépôt (comme sftp_deposit). L'écriture est attribuée à ton membre côté lab.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "coll": strProp("nom de la collection"), "data": objProp("objet JSON des champs de l'enregistrement")}, "slug", "coll", "data"),
+			func(a map[string]any) (any, error) {
+				return svc.LabdataCreate(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argJSON(a, "data"))
+			}},
+		{"labdata_update", "MET À JOUR un enregistrement (champs fournis seulement). data = objet des champs à modifier. Écriture : PIN selon la POLITIQUE du dépôt. Attribuée à ton membre côté lab.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "coll": strProp("nom de la collection"), "id": strProp("identifiant de l'enregistrement"), "data": objProp("objet JSON des champs à modifier")}, "slug", "coll", "id", "data"),
+			func(a map[string]any) (any, error) {
+				return svc.LabdataUpdate(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argStr(a, "id"), argJSON(a, "data"))
+			}},
+		{"labdata_delete", "SUPPRIME un enregistrement par identifiant. Écriture : PIN selon la POLITIQUE du dépôt. Attribuée à ton membre côté lab.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "coll": strProp("nom de la collection"), "id": strProp("identifiant de l'enregistrement")}, "slug", "coll", "id"),
+			func(a map[string]any) (any, error) {
+				return svc.LabdataDelete(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argStr(a, "id"))
 			}},
 
 		// --- Sauvegardes git → cloud (v1.10) ---

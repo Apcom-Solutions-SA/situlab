@@ -182,6 +182,17 @@ const (
 	OpRetoursChain  = "retours.chain"  // chaîne projet WebDAV → dépôt git → spoke (lecture)
 	OpRetoursStatus = "retours.status" // changer le statut d'un fil (écriture)
 	OpRetoursReply  = "retours.reply"  // répondre à un fil (écriture)
+	// Passerelle DONNÉES médiée (lab.apcom 2.0, 1.24) : l'agent lit/écrit les données d'un projet
+	// « logiciel » À TRAVERS SituLab, qui porte la MÊME clé nominative WebDAV (aucun nouveau secret).
+	// Lectures (agent.md / health / list / get) : session déverrouillée, pas de PIN. Écritures
+	// (create/update/delete) : politique PIN de la connexion (même porte que le dépôt WebDAV).
+	OpLabdataAgent  = "labdata.agent"  // servir <slug>/agent.md (source de vérité de l'agent) (lecture)
+	OpLabdataHealth = "labdata.health" // sonde du backend de données (lecture)
+	OpLabdataList   = "labdata.list"   // lister les enregistrements d'une collection (lecture)
+	OpLabdataGet    = "labdata.get"    // un enregistrement par identifiant (lecture)
+	OpLabdataCreate = "labdata.create" // créer un enregistrement (écriture)
+	OpLabdataUpdate = "labdata.update" // mettre à jour un enregistrement (écriture)
+	OpLabdataDelete = "labdata.delete" // supprimer un enregistrement (écriture)
 	// Journal local des opérations (1.20) : lecture + réglage du niveau + purge. Pas de PIN (réglage
 	// local, aucun secret). journal.level sans valeur = lecture du niveau courant.
 	OpJournalRead  = "journal.read"

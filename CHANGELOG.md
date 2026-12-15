@@ -2,6 +2,19 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.24.0] — 2026-12-15
+
+Cycle **1.24**. **Passerelle DONNÉES médiée** (lab.apcom **2.0**, contrat **1.24**) : un projet de type **logiciel** reçoit côté lab un **backend de données dédié** (une instance par projet, en loopback du serveur lab, **jamais exposée au web**). L'agent de l'employé n'a **jamais** d'accès direct ni d'identifiant backend : il lit/écrit ses données **à travers SituLab**, qui porte la **même clé nominative WebDAV** que mapping/version/retours/diffusion — **aucun nouveau secret, aucune rotation parallèle**, attribution par membre conservée. Basé sur la prod **1.22.22** (la ligne 1.23/BASE est réconciliée séparément). Aucune évolution côté sécurité (reste sur Go 1.27.5).
+
+### Ajouté
+
+- **`labdata` — lire/écrire les données d'un projet logiciel (agent + fenêtre).** SituLab relaie les appels **CRUD** vers l'endpoint DONNÉES de lab (`{base}/api/espace/app/<slug>/collections/<coll>/records[/<id>]`, `…/health`) en **injectant la clé nominative** (jamais remise à l'agent), **cloisonné par `<slug>`**. Lectures (sans PIN, session déverrouillée) : `situlab labdata agent <slug>` (sert **agent.md**, la source de vérité, **servie telle quelle**), `labdata health <slug>` (sonde ; le backend peut démarrer à la volée), `labdata list <slug> <coll> [--filter --sort --page --per-page]` (page PocketBase), `labdata get <slug> <coll> <id>`. Écritures : `labdata create <slug> <coll> --data '{…}'`, `labdata update <slug> <coll> <id> --data '{…}'`, `labdata delete <slug> <coll> <id>` — **écriture distante → la politique PIN du dépôt WebDAV** (sans PIN | PIN | interdiction), **attribuée au membre porteur de la clé** côté lab (source `situlab`, `actor_kind=agent`). MCP : `labdata_agent` / `labdata_health` / `labdata_list` / `labdata_get` / `labdata_create` / `labdata_update` / `labdata_delete` (le champ `data` accepte un objet natif ou une chaîne JSON). Surface fenêtre : bindings `Labdata*` (même porte PIN, `afterWrite`).
+- **Transport décidé : capacité native (pas de proxy HTTP).** L'accès données est exposé à l'agent **par la CLI et le MCP** (comme retours/diffusion), la clé restant au démon — et non par un proxy local qui exposerait un port et contournerait la porte PIN.
+
+### Sécurité
+
+- Les enregistrements **CRUD** passent par le relais `/api/*` du backend uniquement ; l'**UI admin** et l'**API de schéma** (collections) ne sont **pas** joignables par ce canal (schéma géré côté lab). Bornes d'entrée côté SituLab (nom de collection `[A-Za-z0-9_]`, id `[A-Za-z0-9_-]`, charge utile = **objet JSON** strict) pour couper l'injection de chemin et les 400/422 inutiles. Mapping clair des codes du contrat : 401 clé invalide · 403 hors périmètre · 404 inconnu · 409 projet non-logiciel · 503 backend indisponible.
+
 ## [1.22.22] — 2026-12-12
 
 Cycle **1.22**. **Correctif diffusion** : lecture du détail d'une diffusion configurée. Aucune évolution sécurité (Go 1.27.5).

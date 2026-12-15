@@ -86,6 +86,12 @@ var opRegistry = map[string]opMeta{
 	// connexion (même porte que le dépôt). Les lectures (digest/list/thread/badge/chain) → défauts.
 	OpRetoursStatus: {write: true, action: config.ActionPush, label: "push"},
 	OpRetoursReply:  {write: true, action: config.ActionPush, label: "push"},
+	// Passerelle DONNÉES médiée (lab.apcom 2.0, 1.24) : créer/mettre à jour/supprimer un enregistrement
+	// = écriture en ligne, politique PIN de la connexion (même porte que le dépôt WebDAV). Les lectures
+	// (agent/health/list/get) → défauts (non classées, pas de PIN).
+	OpLabdataCreate: {write: true, action: config.ActionPush, label: "push"},
+	OpLabdataUpdate: {write: true, action: config.ActionPush, label: "push"},
+	OpLabdataDelete: {write: true, action: config.ActionPush, label: "push"},
 
 	// Non-write mais change l'état git local (nouveau dépôt suivi) → signal de rafraîchissement.
 	OpClone: {mutatesGit: true},

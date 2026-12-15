@@ -113,6 +113,20 @@
   (republier = re-sync). **Toute écriture (set, publish) → la politique PIN du dépôt WebDAV.** Pré-requis du
   publish : la diffusion doit être **configurée** (sinon 409). Procédure : provisionne un compte SFTP dédié et
   restreint sur l'hôte, `set` l'accès, vérifie (`secret_set=true`), puis `publish`.
+- **Passerelle DONNÉES médiée (lab 2.0, 1.24).** Un projet de type **logiciel** a, côté lab, un **backend de
+  données dédié** (une instance par projet, en loopback du serveur lab, **jamais exposée au web**). Tu n'en as
+  **jamais** la clé ni l'identifiant : tu lis/écris **à travers SituLab**, qui injecte la **même clé nominative
+  WebDAV** (celle de mapping/version/retours/diffusion — **aucun nouveau secret**), **cloisonné par projet**.
+  **Commence TOUJOURS par `agent.md`** (`situlab labdata agent <slug>`, MCP `labdata_agent`) : lab le sert à la
+  racine du projet et c'est **ta source de vérité** (META/TRANSPORT/STACK/**DATA_API**/FIELD_TYPES/ACCESS_RULES/
+  **DATA_MODEL**/METHOD) — **ne le réécris pas**. Santé : `labdata health <slug>` (le backend peut **démarrer à la
+  volée** : si indisponible, réessaie). Lecture : `labdata list <slug> <coll> [--filter --sort --page --per-page]`
+  (page PocketBase `{page,…,items[]}`), `labdata get <slug> <coll> <id>`. Écriture : `labdata create <slug> <coll>
+  --data '{…}'`, `labdata update <slug> <coll> <id> --data '{…}'`, `labdata delete <slug> <coll> <id>` — **écriture
+  distante → la politique PIN du dépôt WebDAV** (sans PIN | PIN | interdiction), **attribuée à ton membre** côté lab
+  (source `situlab`). MCP : `labdata_agent` / `labdata_health` / `labdata_list` / `labdata_get` / `labdata_create` /
+  `labdata_update` / `labdata_delete` (le champ `data` accepte un objet). Codes : 403 hors périmètre, 404 inconnu,
+  **409 projet non-logiciel**, 503 backend indisponible.
 - **local ↔ atelier ↔ vitrine.** Le clone **local** a pour `origin` l'**atelier** (lien **EXACT**, même
   URL). La **vitrine** (production) est un dépôt **séparé**, alimenté par **promotion** (version ou tag)
   sous PIN, **jamais** par un push direct. Le local ne « connaît » que son atelier.

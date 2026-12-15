@@ -81,6 +81,14 @@ type Args struct {
 	Author  string `json:"author,omitempty"`  // retours.status/reply : auteur affiché (optionnel, ex. « Agent Concordance »)
 	Since   string `json:"since,omitempty"`   // retours.list : filtre date (ISO 8601)
 	Version string `json:"version,omitempty"` // retours.reply : réf de version traitée (optionnel, 1.22.18)
+	// Passerelle DONNÉES médiée (lab.apcom 2.0, 1.24). Slug est réutilisé (identifiant du projet).
+	Coll    string `json:"coll,omitempty"`     // labdata.* : nom de la collection
+	Record  string `json:"record,omitempty"`   // labdata.get/update/delete : identifiant de l'enregistrement
+	Data    string `json:"data,omitempty"`     // labdata.create/update : objet JSON des champs
+	Filter  string `json:"filter,omitempty"`   // labdata.list : filtre PocketBase (optionnel)
+	Sort    string `json:"sort,omitempty"`     // labdata.list : tri PocketBase (optionnel)
+	Page    int    `json:"page,omitempty"`     // labdata.list : numéro de page (0 = défaut serveur)
+	PerPage int    `json:"per_page,omitempty"` // labdata.list : taille de page (0 = défaut serveur)
 }
 
 // Status est l'état renvoyé par OpStatus.

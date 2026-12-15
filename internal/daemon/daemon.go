@@ -835,6 +835,41 @@ func (d *Daemon) dispatch(op string, a Args) (any, error) {
 			return d.svc.RetourReply(a.SFTP, a.Thread, a.Body, a.State, a.Author, a.Version, pin)
 		})
 
+	// --- Passerelle DONNÉES médiée (lab.apcom 2.0, 1.24) ---
+	// Lectures : session déverrouillée, pas de PIN. L'agent ne voit JAMAIS la clé (portée par le démon).
+	case OpLabdataAgent:
+		return d.withSession(func() (any, error) {
+			return d.svc.LabdataAgentDoc(a.SFTP, a.Slug)
+		})
+	case OpLabdataHealth:
+		return d.withSession(func() (any, error) {
+			return d.svc.LabdataHealth(a.SFTP, a.Slug)
+		})
+	case OpLabdataList:
+		return d.withSession(func() (any, error) {
+			return d.svc.LabdataList(a.SFTP, a.Slug, a.Coll, a.Page, a.PerPage, a.Filter, a.Sort)
+		})
+	case OpLabdataGet:
+		return d.withSession(func() (any, error) {
+			return d.svc.LabdataGet(a.SFTP, a.Slug, a.Coll, a.Record)
+		})
+	// Écritures : politique PIN de la connexion (même porte que le dépôt WebDAV).
+	case OpLabdataCreate:
+		reason := "Autoriser la CRÉATION d'un enregistrement dans « " + a.Coll + " » du projet « " + a.Slug + " » sur « " + a.SFTP + " »"
+		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			return d.svc.LabdataCreate(a.SFTP, a.Slug, a.Coll, a.Data, pin)
+		})
+	case OpLabdataUpdate:
+		reason := "Autoriser la MISE À JOUR de l'enregistrement « " + a.Record + " » dans « " + a.Coll + " » du projet « " + a.Slug + " » sur « " + a.SFTP + " »"
+		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			return d.svc.LabdataUpdate(a.SFTP, a.Slug, a.Coll, a.Record, a.Data, pin)
+		})
+	case OpLabdataDelete:
+		reason := "Autoriser la SUPPRESSION de l'enregistrement « " + a.Record + " » dans « " + a.Coll + " » du projet « " + a.Slug + " » sur « " + a.SFTP + " »"
+		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			return d.svc.LabdataDelete(a.SFTP, a.Slug, a.Coll, a.Record, pin)
+		})
+
 	default:
 		return nil, errors.New("opération inconnue : " + op)
 	}

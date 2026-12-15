@@ -846,6 +846,50 @@ func (r *remote) RetourReply(conn, id, body, status, author, version string) (*c
 	return &t, err
 }
 
+// --- Passerelle DONNÉES médiée (lab.apcom 2.0, 1.24) ---
+
+func (r *remote) LabdataAgentDoc(conn, slug string) (*core.LabdataAgentDoc, error) {
+	var d core.LabdataAgentDoc
+	err := r.call(daemon.OpLabdataAgent, daemon.Args{SFTP: conn, Slug: slug}, &d)
+	return &d, err
+}
+
+func (r *remote) LabdataHealth(conn, slug string) (*core.LabdataHealth, error) {
+	var h core.LabdataHealth
+	err := r.call(daemon.OpLabdataHealth, daemon.Args{SFTP: conn, Slug: slug}, &h)
+	return &h, err
+}
+
+func (r *remote) LabdataList(conn, slug, coll string, page, perPage int, filter, sort string) (*core.LabdataRecordList, error) {
+	var l core.LabdataRecordList
+	err := r.call(daemon.OpLabdataList, daemon.Args{SFTP: conn, Slug: slug, Coll: coll, Page: page, PerPage: perPage, Filter: filter, Sort: sort}, &l)
+	return &l, err
+}
+
+func (r *remote) LabdataGet(conn, slug, coll, id string) (*core.LabdataRecord, error) {
+	var rec core.LabdataRecord
+	err := r.call(daemon.OpLabdataGet, daemon.Args{SFTP: conn, Slug: slug, Coll: coll, Record: id}, &rec)
+	return &rec, err
+}
+
+func (r *remote) LabdataCreate(conn, slug, coll, data string) (*core.LabdataRecord, error) {
+	var rec core.LabdataRecord
+	err := r.call(daemon.OpLabdataCreate, daemon.Args{SFTP: conn, Slug: slug, Coll: coll, Data: data}, &rec)
+	return &rec, err
+}
+
+func (r *remote) LabdataUpdate(conn, slug, coll, id, data string) (*core.LabdataRecord, error) {
+	var rec core.LabdataRecord
+	err := r.call(daemon.OpLabdataUpdate, daemon.Args{SFTP: conn, Slug: slug, Coll: coll, Record: id, Data: data}, &rec)
+	return &rec, err
+}
+
+func (r *remote) LabdataDelete(conn, slug, coll, id string) (*core.LabdataDelete, error) {
+	var del core.LabdataDelete
+	err := r.call(daemon.OpLabdataDelete, daemon.Args{SFTP: conn, Slug: slug, Coll: coll, Record: id}, &del)
+	return &del, err
+}
+
 // --- Sauvegardes git → cloud (v1.10) ---
 
 func (r *remote) Backups() ([]config.BackupPlan, error) {
