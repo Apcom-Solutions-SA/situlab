@@ -79,3 +79,68 @@ func (a *App) LabdataDelete(conn, slug, coll, id, pin string) (*core.LabdataDele
 	}
 	return res, err
 }
+
+// --- Companion lab 2.1 (1.24.1) : cadrage, boucle schéma, fichiers — surface fenêtre ---------------
+
+// LabdataCapabilities lit le manifeste de capacités du projet (cadrage : collections, tiers, auth, limites,
+// types). Lecture.
+func (a *App) LabdataCapabilities(conn, slug string) (*core.LabdataCapabilities, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.LabdataCapabilities(conn, slug)
+}
+
+// LabdataSchemaStatus suit l'avancement d'une demande de changement de schéma. Lecture.
+func (a *App) LabdataSchemaStatus(conn, slug, id string) (*core.LabdataSchemaRequest, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.LabdataSchemaStatus(conn, slug, id)
+}
+
+// LabdataFileGet récupère un fichier d'un champ fichier et l'écrit sur disque (out). Lecture.
+func (a *App) LabdataFileGet(conn, slug, coll, id, filename, out string) (*core.LabdataFile, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.LabdataFileGet(conn, slug, coll, id, filename, out)
+}
+
+// LabdataSchemaRequest propose un changement de schéma (un humain approuve côté lab). Écriture → politique
+// PIN. FENÊTRE.
+func (a *App) LabdataSchemaRequest(conn, slug, data, pin string) (*core.LabdataSchemaRequest, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	sr, err := a.svc.LabdataSchemaRequest(conn, slug, data, pin)
+	if err == nil {
+		a.afterWrite()
+	}
+	return sr, err
+}
+
+// LabdataCreateFiles crée un enregistrement AVEC parts fichier (multipart). Écriture → politique PIN. FENÊTRE.
+func (a *App) LabdataCreateFiles(conn, slug, coll, data string, files []core.LabdataFileArg, pin string) (*core.LabdataRecord, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	rec, err := a.svc.LabdataCreateWithFiles(conn, slug, coll, data, files, pin)
+	if err == nil {
+		a.afterWrite()
+	}
+	return rec, err
+}
+
+// LabdataUpdateFiles met à jour un enregistrement AVEC parts fichier (multipart). Écriture → politique PIN.
+// FENÊTRE.
+func (a *App) LabdataUpdateFiles(conn, slug, coll, id, data string, files []core.LabdataFileArg, pin string) (*core.LabdataRecord, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	rec, err := a.svc.LabdataUpdateWithFiles(conn, slug, coll, id, data, files, pin)
+	if err == nil {
+		a.afterWrite()
+	}
+	return rec, err
+}

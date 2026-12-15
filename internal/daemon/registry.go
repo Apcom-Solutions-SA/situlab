@@ -92,6 +92,9 @@ var opRegistry = map[string]opMeta{
 	OpLabdataCreate: {write: true, action: config.ActionPush, label: "push"},
 	OpLabdataUpdate: {write: true, action: config.ActionPush, label: "push"},
 	OpLabdataDelete: {write: true, action: config.ActionPush, label: "push"},
+	// Companion lab 2.1 (1.24.1) : proposer un changement de schéma = écriture en ligne (politique PIN de
+	// la connexion). Les lectures (capabilities/schema_status/file) → défauts (non classées, pas de PIN).
+	OpLabdataSchemaRequest: {write: true, action: config.ActionPush, label: "push"},
 
 	// Non-write mais change l'état git local (nouveau dépôt suivi) → signal de rafraîchissement.
 	OpClone: {mutatesGit: true},

@@ -127,6 +127,21 @@
   (source `situlab`). MCP : `labdata_agent` / `labdata_health` / `labdata_list` / `labdata_get` / `labdata_create` /
   `labdata_update` / `labdata_delete` (le champ `data` accepte un objet). Codes : 403 hors périmètre, 404 inconnu,
   **409 projet non-logiciel**, 503 backend indisponible.
+- **Companion lab 2.1 (1.24.1).** Pour **cadrer** une app avant de la coder : `labdata capabilities <slug>` (MCP
+  `labdata_capabilities`) renvoie le **manifeste** — collections+champs, **tiers d'accès** par opération, **auth
+  utilisateur**, runtime front, **limites**, types, forme d'erreur. **Lis-le pour savoir ce que le BaaS permet**
+  avant de proposer. Le **schéma ne s'écrit jamais par toi** : tu le **proposes** (`labdata schema-request <slug>
+  --data '{"changes":[…]}'`, MCP `labdata_schema_request`) et **un humain approuve côté lab** ; suis-le par
+  `labdata schema-status <slug> <id>`. **Fichiers** : `labdata create/update … --file champ=@/chemin` (répétable,
+  **multipart** — SituLab lit le fichier local et le streame, jamais remis à toi ; MCP : tableau `files`
+  `[{field,path}]`) ; récupère par `labdata file <slug> <coll> <id> <filename> [--out]` (écrit **sur disque** : le
+  binaire ne transite pas par l'IPC). Les **erreurs** sont enrichies (`{error:{code,message,target,fields}}`) : le
+  **404** dit *projet / collection / enregistrement*, les **400/422** listent les **champs** fautifs — sers-t'en
+  pour t'auto-corriger (les **401/429** gardent une forme héritée, hors enveloppe — n'en attends pas `target`/`fields`).
+  **Collection à propriétaire (owner) :** lab ne pose l'owner automatiquement que pour l'acteur *user* (front) ;
+  **toi (agent = clé d'équipe), tu dois fournir `owner` toi-même dans le `create`** si la collection l'exige
+  (vois-le dans `capabilities`/agent.md). Mêmes gardes-fous : canal unique SituLab, clé au cœur, écritures sous
+  politique PIN.
 - **local ↔ atelier ↔ vitrine.** Le clone **local** a pour `origin` l'**atelier** (lien **EXACT**, même
   URL). La **vitrine** (production) est un dépôt **séparé**, alimenté par **promotion** (version ou tag)
   sous PIN, **jamais** par un push direct. Le local ne « connaît » que son atelier.

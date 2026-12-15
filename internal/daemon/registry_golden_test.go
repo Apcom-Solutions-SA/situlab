@@ -34,6 +34,7 @@ var allOps = []string{
 	OpSFTPVersion, OpSFTPVersionPlan, OpSFTPVersions,
 	OpRetoursDigest, OpRetoursList, OpRetoursThread, OpRetoursBadge, OpRetoursChain, OpRetoursStatus, OpRetoursReply,
 	OpLabdataAgent, OpLabdataHealth, OpLabdataList, OpLabdataGet, OpLabdataCreate, OpLabdataUpdate, OpLabdataDelete,
+	OpLabdataCapabilities, OpLabdataSchemaRequest, OpLabdataSchemaStatus, OpLabdataFile,
 	OpJournalRead, OpJournalLevel, OpJournalClear,
 }
 
@@ -127,6 +128,10 @@ var goldenCls = map[string]cls{
 	"labdata.create":           {true, "push", "push"},
 	"labdata.update":           {true, "push", "push"},
 	"labdata.delete":           {true, "push", "push"},
+	"labdata.capabilities":     {false, "user_admin", "admin"},
+	"labdata.schema_request":   {true, "push", "push"},
+	"labdata.schema_status":    {false, "user_admin", "admin"},
+	"labdata.file":             {false, "user_admin", "admin"},
 	"kernel.list":              {false, "user_admin", "admin"},
 	"kernel.pull":              {false, "user_admin", "admin"},
 	"kernel.save":              {true, "push", "push"},

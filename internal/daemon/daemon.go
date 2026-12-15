@@ -857,17 +857,38 @@ func (d *Daemon) dispatch(op string, a Args) (any, error) {
 	case OpLabdataCreate:
 		reason := "Autoriser la CRÉATION d'un enregistrement dans « " + a.Coll + " » du projet « " + a.Slug + " » sur « " + a.SFTP + " »"
 		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
-			return d.svc.LabdataCreate(a.SFTP, a.Slug, a.Coll, a.Data, pin)
+			return d.svc.LabdataCreateWithFiles(a.SFTP, a.Slug, a.Coll, a.Data, labdataFilesOf(a), pin)
 		})
 	case OpLabdataUpdate:
 		reason := "Autoriser la MISE À JOUR de l'enregistrement « " + a.Record + " » dans « " + a.Coll + " » du projet « " + a.Slug + " » sur « " + a.SFTP + " »"
 		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
-			return d.svc.LabdataUpdate(a.SFTP, a.Slug, a.Coll, a.Record, a.Data, pin)
+			return d.svc.LabdataUpdateWithFiles(a.SFTP, a.Slug, a.Coll, a.Record, a.Data, labdataFilesOf(a), pin)
 		})
 	case OpLabdataDelete:
 		reason := "Autoriser la SUPPRESSION de l'enregistrement « " + a.Record + " » dans « " + a.Coll + " » du projet « " + a.Slug + " » sur « " + a.SFTP + " »"
 		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
 			return d.svc.LabdataDelete(a.SFTP, a.Slug, a.Coll, a.Record, pin)
+		})
+
+	// --- Companion lab 2.1 (1.24.1) : cadrage, boucle schéma, fichiers ---
+	// Lectures : session déverrouillée, pas de PIN.
+	case OpLabdataCapabilities:
+		return d.withSession(func() (any, error) {
+			return d.svc.LabdataCapabilities(a.SFTP, a.Slug)
+		})
+	case OpLabdataSchemaStatus:
+		return d.withSession(func() (any, error) {
+			return d.svc.LabdataSchemaStatus(a.SFTP, a.Slug, a.Record)
+		})
+	case OpLabdataFile:
+		return d.withSession(func() (any, error) {
+			return d.svc.LabdataFileGet(a.SFTP, a.Slug, a.Coll, a.Record, a.Filename, a.Out)
+		})
+	// Écriture : proposer un changement de schéma (l'humain approuve côté lab) — politique PIN de la connexion.
+	case OpLabdataSchemaRequest:
+		reason := "Autoriser une DEMANDE de changement de schéma pour le projet « " + a.Slug + " » sur « " + a.SFTP + " » (approbation humaine côté lab)"
+		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			return d.svc.LabdataSchemaRequest(a.SFTP, a.Slug, a.Data, pin)
 		})
 
 	default:
@@ -901,6 +922,18 @@ func (d *Daemon) sftpWriteGate(conn, reason string, a Args, run func(pin string)
 // sftpSourceOf construit la source de dépôt SFTP (fichiers ou git) depuis les Args.
 func sftpSourceOf(a Args) core.SFTPSource {
 	return core.SFTPSource{Kind: a.SrcKind, Path: a.SrcPath, Ref: a.SrcRef}
+}
+
+// labdataFilesOf convertit les parts fichier IPC (daemon) en parts cœur (core). Vide → nil (chemin JSON).
+func labdataFilesOf(a Args) []core.LabdataFileArg {
+	if len(a.Files) == 0 {
+		return nil
+	}
+	out := make([]core.LabdataFileArg, 0, len(a.Files))
+	for _, f := range a.Files {
+		out = append(out, core.LabdataFileArg{Field: f.Field, Path: f.Path})
+	}
+	return out
 }
 
 // targetOf résume la cible d'une opération pour le journal : dépôt distant, chemin local, ou nom.

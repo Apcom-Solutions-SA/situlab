@@ -193,6 +193,11 @@ const (
 	OpLabdataCreate = "labdata.create" // créer un enregistrement (écriture)
 	OpLabdataUpdate = "labdata.update" // mettre à jour un enregistrement (écriture)
 	OpLabdataDelete = "labdata.delete" // supprimer un enregistrement (écriture)
+	// Companion lab 2.1 (1.24.1) : cadrage + boucle schéma + fichiers.
+	OpLabdataCapabilities  = "labdata.capabilities"   // manifeste de capacités du projet (lecture)
+	OpLabdataSchemaRequest = "labdata.schema_request" // proposer un changement de schéma à l'humain (écriture)
+	OpLabdataSchemaStatus  = "labdata.schema_status"  // suivre une demande de schéma (lecture)
+	OpLabdataFile          = "labdata.file"           // récupérer un fichier d'un enregistrement (lecture)
 	// Journal local des opérations (1.20) : lecture + réglage du niveau + purge. Pas de PIN (réglage
 	// local, aucun secret). journal.level sans valeur = lecture du niveau courant.
 	OpJournalRead  = "journal.read"

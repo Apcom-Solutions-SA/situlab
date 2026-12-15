@@ -2,6 +2,26 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.24.1] — 2026-12-15
+
+Cycle **1.24**. **Companion de lab 2.1** : SituLab relaie les capacités dont un agent a besoin pour **cadrer** puis construire une app auto-hébergée (sans jamais sortir des largeurs du BaaS), toujours **à travers SituLab** (clé nominative jamais remise à l'agent, écritures sous la politique PIN du dépôt). Étend le contrat 1.24 sans nouveau secret. **NB** : les capacités distantes (capabilities, schema/requests, files, enveloppe d'erreur enrichie) ne sont pleinement actives qu'une fois **lab 2.1 déployée** ; côté SituLab elles sont prêtes et testées (unitaire) — le round-trip live se fait quand lab 2.1 est en ligne.
+
+### Ajouté
+
+- **`labdata capabilities <slug>` — cadrage en une lecture.** Manifeste des **collections + champs**, **tiers d'accès** par opération, **auth utilisateur**, **runtime front**, **limites** et **types** : l'agent sait *ce que le BaaS permet* avant de proposer ou coder. Lecture (sans PIN).
+- **Boucle « demande de schéma » agent→humain.** `labdata schema-request <slug> --data '{"changes":[…]}'` **propose** un changement (`create_collection`/`add_field`/`set_access`/`enable_auth_user`) — **l'agent n'écrit jamais le schéma**, un **humain approuve côté lab** ; `labdata schema-status <slug> <id>` suit l'avancement. Écriture → **politique PIN** du dépôt.
+- **Fichiers (multipart).** `labdata create/update … --file champ=@/chemin` (répétable) téléverse en **multipart/form-data** (SituLab lit le fichier local et le streame avec la clé, jamais remis à l'agent) ; `labdata file <slug> <coll> <id> <filename> [--out]` **récupère** un fichier (écrit sur disque — le binaire ne transite pas par l'IPC). Écritures → politique PIN.
+- **MCP** : `labdata_capabilities` / `labdata_schema_request` / `labdata_schema_status` / `labdata_file`, et `labdata_create` / `labdata_update` acceptent désormais un tableau **`files`** `[{field,path}]`. **Fenêtre** : bindings `LabdataCapabilities` / `LabdataSchemaStatus` / `LabdataFileGet` / `LabdataSchemaRequest` / `LabdataCreateFiles` / `LabdataUpdateFiles` (même porte PIN, `afterWrite`).
+
+### Modifié
+
+- **Erreurs DONNÉES enrichies.** SituLab lit désormais l'enveloppe lab 2.1 `{error:{code,message,target,fields}}` : le **404** distingue **projet / collection / enregistrement** (champ `target`) et les **400/422** remontent les **erreurs de validation par champ** (`fields`) — l'agent s'auto-corrige et conseille le user précisément. Rétro-compatible (repli sur le message générique, et sur la forme héritée `{error:"texte"}` du challenge Basic). Ajout du mapping **429** (trop de requêtes).
+- **Aligné sur lab 2.1 en ligne (contrat figé).** `schema-request` accepte le **202 Accepted** (accusé d'une demande en revue, pas 200). Statuts réels d'une demande = **pending / applied / rejected / error** (pas d'état « approved » : l'approbation humaine **applique** directement — l'agent constate via `status=applied` ou via `schema_rev` qui change dans `capabilities`). Les **401/429** gardent une forme héritée hors enveloppe (anti-bruteforce de la clé Basic) : non parsés comme enveloppe structurée. **Collections à propriétaire** : lab ne pose l'`owner` que pour l'acteur *user* (front) ; l'agent (clé d'équipe) **fournit `owner` lui-même** dans un `create` sur collection owner-scoped.
+
+### Sécurité
+
+- Les nouvelles capacités **respectent les garde-fous** : SituLab reste le **canal unique**, la clé nominative **ne quitte jamais le cœur**, la **création de schéma reste humaine** (l'agent propose, lab dispose), et les bornes d'entrée s'étendent au **nom de fichier** (segment simple, sans `/` ni `..`). L'API de schéma directe et l'UI admin demeurent **hors de portée** du canal agent.
+
 ## [1.24.0] — 2026-12-15
 
 Cycle **1.24**. **Passerelle DONNÉES médiée** (lab.apcom **2.0**, contrat **1.24**) : un projet de type **logiciel** reçoit côté lab un **backend de données dédié** (une instance par projet, en loopback du serveur lab, **jamais exposée au web**). L'agent de l'employé n'a **jamais** d'accès direct ni d'identifiant backend : il lit/écrit ses données **à travers SituLab**, qui porte la **même clé nominative WebDAV** que mapping/version/retours/diffusion — **aucun nouveau secret, aucune rotation parallèle**, attribution par membre conservée. Basé sur la prod **1.22.22** (la ligne 1.23/BASE est réconciliée séparément). Aucune évolution côté sécurité (reste sur Go 1.27.5).

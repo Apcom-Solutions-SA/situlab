@@ -89,6 +89,17 @@ type Args struct {
 	Sort    string `json:"sort,omitempty"`     // labdata.list : tri PocketBase (optionnel)
 	Page    int    `json:"page,omitempty"`     // labdata.list : numéro de page (0 = défaut serveur)
 	PerPage int    `json:"per_page,omitempty"` // labdata.list : taille de page (0 = défaut serveur)
+	// Companion lab 2.1 (1.24.1).
+	Files    []FileArg `json:"files,omitempty"`    // labdata.create/update : parts fichier (multipart)
+	Filename string    `json:"filename,omitempty"` // labdata.file : nom du fichier servi
+	Out      string    `json:"out,omitempty"`      // labdata.file : chemin local de sauvegarde (optionnel)
+}
+
+// FileArg : une part fichier d'un upload labdata (champ du modèle → chemin LOCAL lu par SituLab). Le contenu
+// n'est jamais remis à l'agent ; SituLab le streame vers lab avec la clé nominative.
+type FileArg struct {
+	Field string `json:"field"`
+	Path  string `json:"path"`
 }
 
 // Status est l'état renvoyé par OpStatus.

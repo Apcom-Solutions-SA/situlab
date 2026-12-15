@@ -890,6 +890,46 @@ func (r *remote) LabdataDelete(conn, slug, coll, id string) (*core.LabdataDelete
 	return &del, err
 }
 
+// --- Companion lab 2.1 (1.24.1) : cadrage, boucle schéma, fichiers ---
+
+func (r *remote) LabdataCapabilities(conn, slug string) (*core.LabdataCapabilities, error) {
+	var c core.LabdataCapabilities
+	err := r.call(daemon.OpLabdataCapabilities, daemon.Args{SFTP: conn, Slug: slug}, &c)
+	return &c, err
+}
+
+func (r *remote) LabdataSchemaRequest(conn, slug, data string) (*core.LabdataSchemaRequest, error) {
+	var sr core.LabdataSchemaRequest
+	err := r.call(daemon.OpLabdataSchemaRequest, daemon.Args{SFTP: conn, Slug: slug, Data: data}, &sr)
+	return &sr, err
+}
+
+func (r *remote) LabdataSchemaStatus(conn, slug, id string) (*core.LabdataSchemaRequest, error) {
+	var sr core.LabdataSchemaRequest
+	err := r.call(daemon.OpLabdataSchemaStatus, daemon.Args{SFTP: conn, Slug: slug, Record: id}, &sr)
+	return &sr, err
+}
+
+// LabdataFileGet récupère un fichier. Le contenu binaire ne transite PAS par l'IPC JSON : le démon l'écrit
+// sur disque (out requis côté IPC) et renvoie SavedTo.
+func (r *remote) LabdataFileGet(conn, slug, coll, id, filename, out string) (*core.LabdataFile, error) {
+	var f core.LabdataFile
+	err := r.call(daemon.OpLabdataFile, daemon.Args{SFTP: conn, Slug: slug, Coll: coll, Record: id, Filename: filename, Out: out}, &f)
+	return &f, err
+}
+
+func (r *remote) LabdataCreateFiles(conn, slug, coll, data string, files []daemon.FileArg) (*core.LabdataRecord, error) {
+	var rec core.LabdataRecord
+	err := r.call(daemon.OpLabdataCreate, daemon.Args{SFTP: conn, Slug: slug, Coll: coll, Data: data, Files: files}, &rec)
+	return &rec, err
+}
+
+func (r *remote) LabdataUpdateFiles(conn, slug, coll, id, data string, files []daemon.FileArg) (*core.LabdataRecord, error) {
+	var rec core.LabdataRecord
+	err := r.call(daemon.OpLabdataUpdate, daemon.Args{SFTP: conn, Slug: slug, Coll: coll, Record: id, Data: data, Files: files}, &rec)
+	return &rec, err
+}
+
 // --- Sauvegardes git → cloud (v1.10) ---
 
 func (r *remote) Backups() ([]config.BackupPlan, error) {

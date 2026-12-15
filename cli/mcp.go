@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"situlab/internal/core"
+	"situlab/internal/daemon"
 
 	"github.com/spf13/cobra"
 )
@@ -238,6 +239,16 @@ func boolProp(desc string) map[string]any {
 }
 func objProp(desc string) map[string]any {
 	return map[string]any{"type": "object", "description": desc}
+}
+
+// labdataFilesProp : schéma du tableau de parts fichier labdata (multipart). path = chemin LOCAL lu par
+// SituLab (le contenu n'est jamais remis à l'agent).
+func labdataFilesProp() map[string]any {
+	return map[string]any{
+		"type":        "array",
+		"description": "parts fichier (multipart) : [{field, path}] où path est un chemin LOCAL lu par SituLab",
+		"items":       obj(map[string]any{"field": strProp("nom du champ fichier"), "path": strProp("chemin local du fichier")}, "field", "path"),
+	}
 }
 
 // argJSON extrait un argument « objet » et le rend en chaîne JSON compacte : un client MCP l'envoie en
@@ -687,17 +698,40 @@ func mcpTools() []mcpTool {
 			func(a map[string]any) (any, error) {
 				return svc.LabdataGet(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argStr(a, "id"))
 			}},
-		{"labdata_create", "CRÉE un enregistrement dans une collection. data = objet des champs (conforme à FIELD_TYPES d'agent.md). Écriture : PIN selon la POLITIQUE du dépôt (comme sftp_deposit). L'écriture est attribuée à ton membre côté lab.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "coll": strProp("nom de la collection"), "data": objProp("objet JSON des champs de l'enregistrement")}, "slug", "coll", "data"),
+		{"labdata_create", "CRÉE un enregistrement dans une collection. data = objet des champs (conforme à capabilities/agent.md) ; files = parts fichier optionnelles [{field,path}] (path = chemin LOCAL lu par SituLab). Écriture : PIN selon la POLITIQUE du dépôt. Attribuée à ton membre côté lab.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "coll": strProp("nom de la collection"), "data": objProp("objet JSON des champs texte"), "files": labdataFilesProp()}, "slug", "coll"),
 			func(a map[string]any) (any, error) {
+				if files := argFiles(a, "files"); len(files) > 0 {
+					return svc.LabdataCreateFiles(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argJSON(a, "data"), files)
+				}
 				return svc.LabdataCreate(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argJSON(a, "data"))
 			}},
-		{"labdata_update", "MET À JOUR un enregistrement (champs fournis seulement). data = objet des champs à modifier. Écriture : PIN selon la POLITIQUE du dépôt. Attribuée à ton membre côté lab.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "coll": strProp("nom de la collection"), "id": strProp("identifiant de l'enregistrement"), "data": objProp("objet JSON des champs à modifier")}, "slug", "coll", "id", "data"),
+		{"labdata_update", "MET À JOUR un enregistrement (champs fournis seulement). data = champs à modifier ; files = parts fichier optionnelles [{field,path}]. Écriture : PIN selon la POLITIQUE du dépôt. Attribuée à ton membre côté lab.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "coll": strProp("nom de la collection"), "id": strProp("identifiant de l'enregistrement"), "data": objProp("objet JSON des champs à modifier"), "files": labdataFilesProp()}, "slug", "coll", "id"),
 			func(a map[string]any) (any, error) {
+				if files := argFiles(a, "files"); len(files) > 0 {
+					return svc.LabdataUpdateFiles(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argStr(a, "id"), argJSON(a, "data"), files)
+				}
 				return svc.LabdataUpdate(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argStr(a, "id"), argJSON(a, "data"))
 			}},
 		{"labdata_delete", "SUPPRIME un enregistrement par identifiant. Écriture : PIN selon la POLITIQUE du dépôt. Attribuée à ton membre côté lab.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "coll": strProp("nom de la collection"), "id": strProp("identifiant de l'enregistrement")}, "slug", "coll", "id"),
 			func(a map[string]any) (any, error) {
 				return svc.LabdataDelete(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argStr(a, "id"))
+			}},
+		// Companion lab 2.1 (1.24.1) : cadrage (capabilities), boucle schéma agent→humain, fichiers.
+		{"labdata_capabilities", "Manifeste de CAPACITÉS du projet (slug) : collections+champs, tiers d'accès, auth utilisateur, runtime front, limites, types, forme d'erreurs. Lis-le pour CADRER ce que le BaaS permet AVANT de proposer ou coder. Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet")}, "slug"),
+			func(a map[string]any) (any, error) {
+				return svc.LabdataCapabilities(argStr(a, "conn"), argStr(a, "slug"))
+			}},
+		{"labdata_schema_request", "PROPOSE un changement de schéma — tu ne l'écris JAMAIS toi-même : un HUMAIN approuve côté lab. data = { \"changes\": [ {op: create_collection|add_field|set_access|enable_auth_user, …} ] }. Écriture : PIN selon la POLITIQUE du dépôt.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "data": objProp("objet JSON de la demande { changes:[…] }")}, "slug", "data"),
+			func(a map[string]any) (any, error) {
+				return svc.LabdataSchemaRequest(argStr(a, "conn"), argStr(a, "slug"), argJSON(a, "data"))
+			}},
+		{"labdata_schema_status", "Suit l'avancement d'une demande de schéma (pending/applied/rejected/error ; pas d'« approved » — l'approbation humaine applique directement). Constate aussi l'application via schema_rev dans capabilities. Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "id": strProp("identifiant de la demande")}, "slug", "id"),
+			func(a map[string]any) (any, error) {
+				return svc.LabdataSchemaStatus(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "id"))
+			}},
+		{"labdata_file", "Récupère un FICHIER d'un champ fichier d'un enregistrement et l'ÉCRIT SUR DISQUE (out = chemin local requis : le binaire ne transite pas par l'outil). filename = le nom stocké dans le champ fichier. Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "coll": strProp("nom de la collection"), "id": strProp("identifiant de l'enregistrement"), "filename": strProp("nom du fichier (lu dans le champ fichier)"), "out": strProp("chemin local de sauvegarde (requis)")}, "slug", "coll", "id", "filename", "out"),
+			func(a map[string]any) (any, error) {
+				return svc.LabdataFileGet(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argStr(a, "id"), argStr(a, "filename"), argStr(a, "out"))
 			}},
 
 		// --- Sauvegardes git → cloud (v1.10) ---
@@ -810,6 +844,27 @@ func argStrSlice(a map[string]any, k string) []string {
 	for _, v := range raw {
 		if s, ok := v.(string); ok {
 			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// argFiles extrait des parts fichier labdata : [{field, path}], path étant un chemin LOCAL lu par SituLab.
+func argFiles(a map[string]any, k string) []daemon.FileArg {
+	raw, ok := a[k].([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]daemon.FileArg, 0, len(raw))
+	for _, e := range raw {
+		m, ok := e.(map[string]any)
+		if !ok {
+			continue
+		}
+		field, _ := m["field"].(string)
+		p, _ := m["path"].(string)
+		if strings.TrimSpace(field) != "" && strings.TrimSpace(p) != "" {
+			out = append(out, daemon.FileArg{Field: field, Path: p})
 		}
 	}
 	return out

@@ -99,20 +99,35 @@ type LabdataAgentDoc struct {
 
 // labdataHTTPError mappe un code HTTP du contrat DONNÉES en message clair (partagé lecture/écriture).
 func labdataHTTPError(resp *http.Response) error {
+	message, target, fields := labdataErrBody(resp) // enveloppe lab 2.1 {error:{code,message,target,fields}}
 	switch resp.StatusCode {
 	case http.StatusUnauthorized:
 		return errors.New("clé d'accès refusée par le backend de données (401)")
 	case http.StatusForbidden:
 		return errors.New("accès refusé : projet ou collection hors du périmètre de votre clé (403)")
 	case http.StatusNotFound:
+		if target != "" { // 2.1 : la cible distingue projet / collection / enregistrement
+			return fmt.Errorf("introuvable : %s inconnu (404)", labdataTargetFr(target))
+		}
 		return errors.New("introuvable : projet, collection ou enregistrement inconnu (404)")
 	case http.StatusConflict:
 		return errors.New("ce projet n'est pas de type « logiciel » : pas de backend de données (409)")
 	case http.StatusServiceUnavailable:
 		return errors.New("backend de données indisponible ou en cours de démarrage — réessayez (503)")
+	case http.StatusTooManyRequests:
+		return errors.New("trop de requêtes vers le backend de données — réessayez plus tard (429)")
 	case http.StatusUnprocessableEntity, http.StatusBadRequest:
-		return errors.New("données refusées par le backend : " + serverMessage(resp))
+		if d := labdataFieldsFr(fields); d != "" { // erreurs de validation par champ
+			return fmt.Errorf("données refusées par le backend : %s (%d)", d, resp.StatusCode)
+		}
+		if message != "" {
+			return fmt.Errorf("données refusées par le backend : %s (%d)", message, resp.StatusCode)
+		}
+		return fmt.Errorf("données refusées par le backend (%d)", resp.StatusCode)
 	default:
+		if message != "" {
+			return fmt.Errorf("backend de données : %s (HTTP %d)", message, resp.StatusCode)
+		}
 		return fmt.Errorf("backend de données indisponible (HTTP %d)", resp.StatusCode)
 	}
 }

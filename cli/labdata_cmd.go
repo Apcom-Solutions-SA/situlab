@@ -9,6 +9,9 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"situlab/internal/core"
+	"situlab/internal/daemon"
 )
 
 // cmdLabdata : passerelle DONNÉES médiée (lab.apcom 2.0, 1.24). L'agent de l'employé lit/écrit les données
@@ -119,15 +122,25 @@ func cmdLabdata() *cobra.Command {
 
 	// --- create (écriture → PIN selon politique) ---
 	var cConn, cData string
+	var cFiles []string
 	create := &cobra.Command{
 		Use:   "create <slug> <collection>",
-		Short: "Crée un enregistrement. --data '{\"champ\":valeur,…}'. Écriture : PIN selon la politique du dépôt.",
+		Short: "Crée un enregistrement. --data '{\"champ\":valeur,…}' et/ou --file champ=@/chemin. Écriture : PIN.",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if strings.TrimSpace(cData) == "" {
-				return fmt.Errorf("--data requis (objet JSON des champs de l'enregistrement)")
+			files, err := parseLabdataFiles(cFiles)
+			if err != nil {
+				return err
 			}
-			rec, err := svc.LabdataCreate(cConn, args[0], args[1], cData)
+			if strings.TrimSpace(cData) == "" && len(files) == 0 {
+				return fmt.Errorf("--data et/ou --file requis (champs de l'enregistrement)")
+			}
+			var rec *core.LabdataRecord
+			if len(files) > 0 {
+				rec, err = svc.LabdataCreateFiles(cConn, args[0], args[1], cData, files)
+			} else {
+				rec, err = svc.LabdataCreate(cConn, args[0], args[1], cData)
+			}
 			if err != nil {
 				return err
 			}
@@ -137,19 +150,30 @@ func cmdLabdata() *cobra.Command {
 		},
 	}
 	create.Flags().StringVar(&cConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
-	create.Flags().StringVar(&cData, "data", "", "objet JSON des champs (requis)")
+	create.Flags().StringVar(&cData, "data", "", "objet JSON des champs texte")
+	create.Flags().StringArrayVar(&cFiles, "file", nil, "part fichier champ=@/chemin (répétable)")
 
 	// --- update (écriture → PIN selon politique) ---
 	var uConn, uData string
+	var uFiles []string
 	update := &cobra.Command{
 		Use:   "update <slug> <collection> <id>",
-		Short: "Met à jour un enregistrement. --data '{\"champ\":valeur,…}'. Écriture : PIN selon la politique du dépôt.",
+		Short: "Met à jour un enregistrement. --data '{\"champ\":valeur,…}' et/ou --file champ=@/chemin. Écriture : PIN.",
 		Args:  cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if strings.TrimSpace(uData) == "" {
-				return fmt.Errorf("--data requis (objet JSON des champs à modifier)")
+			files, err := parseLabdataFiles(uFiles)
+			if err != nil {
+				return err
 			}
-			rec, err := svc.LabdataUpdate(uConn, args[0], args[1], args[2], uData)
+			if strings.TrimSpace(uData) == "" && len(files) == 0 {
+				return fmt.Errorf("--data et/ou --file requis (champs à modifier)")
+			}
+			var rec *core.LabdataRecord
+			if len(files) > 0 {
+				rec, err = svc.LabdataUpdateFiles(uConn, args[0], args[1], args[2], uData, files)
+			} else {
+				rec, err = svc.LabdataUpdate(uConn, args[0], args[1], args[2], uData)
+			}
 			if err != nil {
 				return err
 			}
@@ -159,7 +183,8 @@ func cmdLabdata() *cobra.Command {
 		},
 	}
 	update.Flags().StringVar(&uConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
-	update.Flags().StringVar(&uData, "data", "", "objet JSON des champs à modifier (requis)")
+	update.Flags().StringVar(&uData, "data", "", "objet JSON des champs texte à modifier")
+	update.Flags().StringArrayVar(&uFiles, "file", nil, "part fichier champ=@/chemin (répétable)")
 
 	// --- delete (écriture → PIN selon politique) ---
 	var dConn string
@@ -179,8 +204,109 @@ func cmdLabdata() *cobra.Command {
 	}
 	del.Flags().StringVar(&dConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
 
-	c.AddCommand(agent, health, list, get, create, update, del)
+	// --- capabilities (manifeste de cadrage, lab 2.1) ---
+	var capConn string
+	capab := &cobra.Command{
+		Use:   "capabilities <slug>",
+		Short: "Manifeste de capacités du projet (collections, tiers d'accès, auth, limites, types). Lecture.",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := svc.LabdataCapabilities(capConn, args[0])
+			if err != nil {
+				return err
+			}
+			return emit(cmd, c, func() { fmt.Fprintln(cmd.OutOrStdout(), labdataPretty(c.Raw)) })
+		},
+	}
+	capab.Flags().StringVar(&capConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+
+	// --- schema-request (proposer un changement de schéma ; l'humain approuve côté lab) ---
+	var srConn, srData string
+	schemaReq := &cobra.Command{
+		Use:   "schema-request <slug>",
+		Short: "Propose un changement de schéma (l'humain approuve côté lab). --data '{\"changes\":[…]}'. Écriture : PIN.",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if strings.TrimSpace(srData) == "" {
+				return fmt.Errorf("--data requis (objet JSON { \"changes\": [ … ] })")
+			}
+			sr, err := svc.LabdataSchemaRequest(srConn, args[0], srData)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, sr, func() {
+				fmt.Fprintf(cmd.OutOrStdout(), "Demande de schéma soumise pour « %s » : %s (statut %s). Approbation humaine côté lab.\n",
+					sr.Slug, orDash(sr.ID), orDash(sr.Status))
+			})
+		},
+	}
+	schemaReq.Flags().StringVar(&srConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+	schemaReq.Flags().StringVar(&srData, "data", "", "objet JSON de la demande { \"changes\": [ … ] } (requis)")
+
+	// --- schema-status (suivre une demande) ---
+	var ssConn string
+	schemaStatus := &cobra.Command{
+		Use:   "schema-status <slug> <id>",
+		Short: "Suit l'avancement d'une demande de schéma (pending/applied/rejected/error). Lecture.",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			sr, err := svc.LabdataSchemaStatus(ssConn, args[0], args[1])
+			if err != nil {
+				return err
+			}
+			return emit(cmd, sr, func() {
+				fmt.Fprintf(cmd.OutOrStdout(), "Demande « %s » : statut %s\n", sr.ID, orDash(sr.Status))
+			})
+		},
+	}
+	schemaStatus.Flags().StringVar(&ssConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+
+	// --- file (récupérer un fichier d'un champ fichier ; écrit sur disque) ---
+	var fConn, fOut string
+	file := &cobra.Command{
+		Use:   "file <slug> <collection> <id> <filename>",
+		Short: "Récupère un fichier d'un enregistrement (écrit sur disque). --out chemin. Lecture.",
+		Args:  cobra.ExactArgs(4),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			out := strings.TrimSpace(fOut)
+			if out == "" {
+				out = args[3] // défaut : le nom du fichier dans le dossier courant
+			}
+			f, err := svc.LabdataFileGet(fConn, args[0], args[1], args[2], args[3], out)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, f, func() {
+				fmt.Fprintf(cmd.OutOrStdout(), "Fichier « %s » (%d octets) écrit : %s\n", f.Filename, f.Bytes, orDash(f.SavedTo))
+			})
+		},
+	}
+	file.Flags().StringVar(&fConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+	file.Flags().StringVar(&fOut, "out", "", "chemin local de sauvegarde (défaut : le nom du fichier)")
+
+	c.AddCommand(agent, health, list, get, create, update, del, capab, schemaReq, schemaStatus, file)
 	return c
+}
+
+// parseLabdataFiles interprète les spécifications --file « champ=@/chemin » (le « @ » est optionnel).
+func parseLabdataFiles(specs []string) ([]daemon.FileArg, error) {
+	if len(specs) == 0 {
+		return nil, nil
+	}
+	out := make([]daemon.FileArg, 0, len(specs))
+	for _, s := range specs {
+		i := strings.IndexByte(s, '=')
+		if i <= 0 {
+			return nil, fmt.Errorf("--file invalide %q : attendu champ=@/chemin", s)
+		}
+		field := strings.TrimSpace(s[:i])
+		p := strings.TrimPrefix(strings.TrimSpace(s[i+1:]), "@")
+		if field == "" || p == "" {
+			return nil, fmt.Errorf("--file invalide %q : champ et chemin requis (champ=@/chemin)", s)
+		}
+		out = append(out, daemon.FileArg{Field: field, Path: p})
+	}
+	return out, nil
 }
 
 // labdataLineFor rend une ligne compacte pour un enregistrement de liste : id + un aperçu des champs.
