@@ -84,3 +84,67 @@ func TestProjectsLight(t *testing.T) {
 		t.Errorf("ProjectsLight inattendu : %+v", light)
 	}
 }
+
+// TestProjectsLightRelations : les interrelations dépôt ↔ spoke ↔ KERNEL (1.24.2) sont résolues dans
+// les deux sens — sur un KERNEL : spokes[] ; sur un spoke : spoke_kernel + referenced_by[] ; sur un
+// dépôt : spoke_ref + spoke_ref_kernel (chaîne dépôt→spoke→KERNEL).
+func TestProjectsLightRelations(t *testing.T) {
+	if !gitx.Available() {
+		t.Skip("git indisponible")
+	}
+	s := newInTemp(t)
+	mk := func(remote string) string {
+		d := t.TempDir()
+		gitRun(t, d, "init")
+		gitRun(t, d, "remote", "add", "origin", remote)
+		return d
+	}
+	kDir := mk("https://forge.example/o/kern.git")
+	sDir := mk("https://forge.example/o/spk.git")
+	rDir := mk("https://forge.example/o/repo1.git")
+
+	cfg, _ := config.Load()
+	cfg.LocalRepos = []string{kDir, sDir, rDir}
+	cfg.Projects = []config.Project{
+		{Name: "kern", Atelier: config.RepoRef{Owner: "o", Repo: "kern"}},
+		{Name: "spk", Atelier: config.RepoRef{Owner: "o", Repo: "spk"}},
+		{Name: "repo1", Atelier: config.RepoRef{Owner: "o", Repo: "repo1"}, SpokeRef: "spk"},
+	}
+	cfg.Kernels = []config.Kernel{{Name: "kern", LocalPath: kDir}}
+	cfg.Spokes = []config.Spoke{{Name: "spk", LocalPath: sDir, Kernel: "kern"}}
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	byName := map[string]ProjectLightView{}
+	for _, v := range s.ProjectsLight() {
+		byName[v.Name] = v
+	}
+	if k := byName["kern"]; !k.Kernel || len(k.Spokes) != 1 || k.Spokes[0] != "spk" {
+		t.Errorf("KERNEL kern : spokes attendus [spk], got kernel=%v spokes=%v", k.Kernel, k.Spokes)
+	}
+	if sp := byName["spk"]; !sp.Spoke || sp.SpokeKernel != "kern" || len(sp.ReferencedBy) != 1 || sp.ReferencedBy[0] != "repo1" {
+		t.Errorf("spoke spk : attendu spoke_kernel=kern referenced_by=[repo1], got spoke=%v kernel=%q ref=%v", sp.Spoke, sp.SpokeKernel, sp.ReferencedBy)
+	}
+	if r := byName["repo1"]; r.SpokeRef != "spk" || r.SpokeRefKernel != "kern" {
+		t.Errorf("dépôt repo1 : attendu spoke_ref=spk spoke_ref_kernel=kern, got ref=%q refKernel=%q", r.SpokeRef, r.SpokeRefKernel)
+	}
+}
+
+// TestWebDAVChainLabAgentDoc : la chaîne de contexte dérive le guide agent de la plateforme lab (1.24.2)
+// de l'ORIGINE de la connexion WebDAV (multi-tenant) → <origine>/docs/agent.md, sans réseau.
+func TestWebDAVChainLabAgentDoc(t *testing.T) {
+	s := newInTemp(t)
+	cfg, _ := config.Load()
+	cfg.SFTPConns = []config.SFTPConn{{Name: "lab", Host: "https://lab.example.test/dav/", Proto: "webdav"}}
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	ch, err := s.WebDAVChain("lab", "slug-x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ch.LabAgentDoc != "https://lab.example.test/docs/agent.md" {
+		t.Errorf("lab_agent_doc attendu https://lab.example.test/docs/agent.md, got %q", ch.LabAgentDoc)
+	}
+}

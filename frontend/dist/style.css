@@ -2922,7 +2922,7 @@ button.cst-core.cst-nav:hover { filter: brightness(1.08); box-shadow: 0 0 0 2px 
 
 /* Modale « Dire bonjour » — design futuriste : eyebrow mono, cartes de mode à barre de teinte,
    grille de puces-cibles teintées par domaine avec halo de sélection. Tout est scopé sous .hello. */
-.modal-card.hello-card { width: 468px; }
+.modal-card.hello-card { width: 508px; }
 .modal-card.hello-card #modal-body { position: relative; }
 /* Filet d'accent en tête de la modale (signature « système »). */
 .modal-card.hello-card #modal-title { position: relative; padding-bottom: 10px; }
@@ -3386,8 +3386,21 @@ body.mini-hello .hello-mode .hm-txt small { font-size: 10.5px; }
 .ret-reply-acts { display: flex; gap: 8px; }
 
 /* — Lanceur « Dire bonjour » : 3 onglets, recherche, projets WebDAV — */
-.hello-tabs { display: flex; width: 100%; height: auto; margin: 4px 0 14px; }
-.hello-tabs button { flex: 1; justify-content: center; gap: 6px; padding: 8px 6px; }
+/* Segment « pilule » futuriste (1.24.2) : piste encastrée, onglet actif en dégradé accent→violet avec
+   halo et léger relief ; libellés sur UNE ligne (nowrap). Surcharge la base .seg (bords/overflow). */
+.hello-tabs { display: flex; gap: 4px; width: 100%; height: auto; margin: 6px 0 16px; padding: 4px; overflow: visible;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border-strong)); border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg-sunken)); }
+.hello-tabs button { flex: 1 1 auto; justify-content: center; gap: 6px; padding: 8px 7px; white-space: nowrap;
+  border: 0; border-radius: calc(var(--r-md) - 4px); background: transparent; color: var(--text-soft);
+  font-weight: 600; font-size: var(--fs-sm); transition: color var(--t-fast), background var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast); }
+.hello-tabs button + button { border-left: 0; } /* retire le séparateur hérité de .seg */
+.hello-tabs button svg { opacity: .78; flex: 0 0 auto; }
+.hello-tabs button:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.hello-tabs button.on { color: #fff; background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--violet-500)));
+  box-shadow: 0 2px 11px color-mix(in srgb, var(--accent) 42%, transparent), inset 0 1px 0 rgba(255, 255, 255, .16); transform: translateY(-1px); }
+.hello-tabs button.on svg { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .hello-tabs button.on { transform: none; } }
 .hello-pane { min-height: 64px; }
 .hello-pane-in { animation: helloFade var(--t-mid); }
 @keyframes helloFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -3397,15 +3410,51 @@ body.mini-hello .hello-mode .hm-txt small { font-size: 10.5px; }
 .hello-chip.wd .hc-why { color: var(--text-faint); font-size: var(--fs-xs); }
 .hello-chip.wd.on { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: var(--accent-soft); }
 
-/* — Barre « Spoke référent » (détail d'un dépôt) — */
-.pcx-spokeref { margin: 10px 0 4px; }
-.spokeref-bar { display: flex; align-items: center; gap: 9px; padding: 9px 13px; border-radius: var(--r-lg);
-  border: 1px dashed color-mix(in srgb, var(--accent) 34%, var(--border)); background: color-mix(in srgb, var(--accent) 5%, var(--bg-surface)); }
-.spokeref-ic { width: 17px; height: 17px; color: var(--accent); flex: 0 0 auto; display: inline-flex; }
-.spokeref-ic svg { width: 17px; height: 17px; }
-.spokeref-lbl { font-weight: 650; font-size: var(--fs-sm); color: var(--text); }
-.spokeref-sel { max-width: 240px; height: var(--control-h); }
-.spokeref-hint { font-size: var(--fs-xs); margin-left: auto; }
+/* — « Spoke référent » (détail d'un dépôt) — carte-flux futuriste (1.24.2), à l'image de CORPUS relié.
+   Réemploie les primitives .pcx-* (carte magique, nœud, wire animé) teintées de la couleur SPOKE. */
+.pcx-spokeref { margin: 12px 0 6px; }
+.pcx-spoke { background: linear-gradient(180deg, color-mix(in srgb, var(--spoke) 7%, var(--bg-raised)), var(--bg-raised)); border-color: color-mix(in srgb, var(--spoke) 24%, var(--border)); }
+.pcx-spoke .pcx-wire i { background: var(--spoke); box-shadow: 0 0 6px var(--spoke); }
+.spkx-node { border-color: color-mix(in srgb, var(--spoke) 48%, transparent); color: var(--spoke); background: var(--spoke-soft); }
+.spkx-title { display: inline-flex; align-items: center; gap: 6px; color: var(--spoke); font-weight: 650; font-size: var(--fs-sm); }
+.spkx-title svg { width: 16px; height: 16px; }
+.spkx-card .pcx-acts { display: inline-flex; align-items: center; gap: 8px; }
+.spkx-card .pcx-acts .lnk { font-size: var(--fs-sm); }
+.spkx-missing .spkx-node { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn) 10%, var(--bg-surface)); }
+.spkx-mission { margin: 8px 2px 0; font-size: var(--fs-sm); color: var(--text-soft); line-height: 1.5; }
+.spkx-mission.warn { display: flex; align-items: center; gap: 6px; color: var(--warn); }
+.spkx-mission.warn svg { flex: 0 0 auto; }
+.spkx-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 9px; }
+.spkx-meta { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.spkx-meta-bit { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; font-size: var(--fs-xs); color: var(--text-faint); border: 1px solid var(--border); border-radius: var(--r-full); }
+.spkx-meta-bit svg { width: 12px; height: 12px; flex: 0 0 auto; }
+.spkx-meta-bit.ok { color: var(--spoke); border-color: color-mix(in srgb, var(--spoke) 35%, transparent); }
+.spkx-meta-bit.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+.spkx-hint { font-size: var(--fs-xs); }
+.spkx-empty { border-color: color-mix(in srgb, var(--spoke) 28%, var(--border-strong)); background: radial-gradient(120% 120% at 50% 0%, color-mix(in srgb, var(--spoke) 7%, transparent), transparent 60%), var(--bg-raised); }
+.spkx-empty .spkx-node { color: var(--text-faint); border-color: var(--border); background: var(--bg-surface); }
+
+/* Pastille « spoke référent » sur la carte de la liste des dépôts. */
+.classeur-spk { display: inline-flex; align-items: center; gap: 4px; max-width: 150px; padding: 1px 8px 1px 6px; font-size: 10.5px; font-weight: 650; color: var(--spoke); background: var(--spoke-soft); border: 1px solid color-mix(in srgb, var(--spoke) 38%, transparent); border-radius: 999px; }
+.classeur-spk svg { width: 12px; height: 12px; flex: 0 0 auto; }
+.classeur-spk span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Action « spoke » au survol (côté .card-acts) : allumée quand une liaison existe. */
+.card-acts .ctag-edit.on { color: var(--spoke); border-color: color-mix(in srgb, var(--spoke) 42%, transparent); }
+.card-acts .ctag-edit.on:hover { color: var(--spoke); border-color: var(--spoke); }
+
+/* Sélecteur de spoke (modale) — relier / changer / retirer, réutilisé détail + liste. */
+.spk-picklist { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-height: 360px; overflow: auto; }
+.spk-pick { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; text-align: left; color: var(--text); background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer; transition: border-color .12s, background .12s; }
+.spk-pick:hover { border-color: color-mix(in srgb, var(--spoke) 50%, transparent); background: color-mix(in srgb, var(--spoke) 6%, var(--bg-surface)); }
+.spk-pick.on { border-color: var(--spoke); background: var(--spoke-soft); }
+.spk-pick-ic { display: inline-flex; flex: 0 0 auto; color: var(--spoke); }
+.spk-pick-ic svg { width: 18px; height: 18px; }
+.spk-pick-none .spk-pick-ic { color: var(--text-faint); }
+.spk-pick-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.spk-pick-name { font-weight: 600; font-size: var(--fs-sm); }
+.spk-pick-sub { overflow: hidden; font-size: var(--fs-xs); color: var(--text-faint); text-overflow: ellipsis; white-space: nowrap; }
+.spk-pick-chk { display: inline-flex; flex: 0 0 auto; color: var(--spoke); }
+.spk-pick-flag { display: inline-flex; flex: 0 0 auto; color: var(--text-faint); }
 
 /* — Dépôts reliés dans une carte SPOKE — */
 .kentry-chip.lnk { cursor: pointer; flex: 0 1 auto; }

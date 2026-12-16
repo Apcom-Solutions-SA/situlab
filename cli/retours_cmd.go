@@ -206,6 +206,9 @@ func cmdRetours() *cobra.Command {
 					}
 					return ""
 				}())
+				if ch.LabAgentDoc != "" {
+					fmt.Fprintf(w, "  → guide agent du lab : %s  (fonctionnement de la plateforme)\n", ch.LabAgentDoc)
+				}
 			})
 		},
 	}

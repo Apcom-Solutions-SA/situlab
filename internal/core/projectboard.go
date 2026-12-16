@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"situlab/internal/config"
 	"situlab/internal/gitx"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -256,22 +257,28 @@ func (s *Service) localCloneForIdx(ref config.RepoRef, idx map[string]string) st
 // d'atelier et l'alignement des vitrines (qui exigent le réseau) sont réservés au DÉTAIL du projet.
 // C'est le socle de la page d'accueil « classeurs » (1.9.8) : instantanée, sans la lenteur réseau par carte.
 type ProjectLightView struct {
-	Name             string             `json:"name"`
-	Icon             string             `json:"icon"`
-	Atelier          RepoLine           `json:"atelier"`              // instance/owner/repo ; Version volontairement vide (réseau = détail)
-	Vitrines         int                `json:"vitrines"`             // nombre de productions configurées
-	Local            *ProjectLocal      `json:"local"`                // état du clone local (nil = pas sur ce poste)
-	Kernel           bool               `json:"kernel"`               // ce dépôt est désigné comme KERNEL (mémoire) sur ce poste
-	Spoke            bool               `json:"spoke"`                // ce dépôt est désigné comme SPOKE (projection de mission)
-	Tag              string             `json:"tag"`                  // LEGACY : premier tag (compat lecture) ; "" = non classé
-	Tags             []string           `json:"tags"`                 // tags multiples (v1.18.2)
-	TagColors        map[string]string  `json:"tag_colors,omitempty"` // clé de couleur par tag (v1.18.2)
-	KernelRun        string             `json:"kernel_run"`           // fichier d'ouverture du KERNEL (si désigné), chemin relatif
-	KernelSpokesFile string             `json:"kernel_spokes_file"`   // fichier de gestion des spokes du KERNEL (procédure de consolidation), chemin relatif
-	SpokeRun         string             `json:"spoke_run"`            // fichier run du spoke (si désigné), chemin relatif
-	SpokeRef         string             `json:"spoke_ref,omitempty"`  // spoke RÉFÉRENT désigné pour ce dépôt (1.22.16), nom ; "" = aucun
-	Corpus           []CorpusLinkView   `json:"corpus,omitempty"`     // mapping CORPUS↔dépôt (v1.18.2), chemins filtrés à la frontière agent
-	WebDAV           []ProjectWebDAVPub `json:"webdav,omitempty"`     // publications WebDAV de l'atelier (v1.22.10, rempli par la carte AGENT, pas la fenêtre)
+	Name             string            `json:"name"`
+	Icon             string            `json:"icon"`
+	Atelier          RepoLine          `json:"atelier"`              // instance/owner/repo ; Version volontairement vide (réseau = détail)
+	Vitrines         int               `json:"vitrines"`             // nombre de productions configurées
+	Local            *ProjectLocal     `json:"local"`                // état du clone local (nil = pas sur ce poste)
+	Kernel           bool              `json:"kernel"`               // ce dépôt est désigné comme KERNEL (mémoire) sur ce poste
+	Spoke            bool              `json:"spoke"`                // ce dépôt est désigné comme SPOKE (projection de mission)
+	Tag              string            `json:"tag"`                  // LEGACY : premier tag (compat lecture) ; "" = non classé
+	Tags             []string          `json:"tags"`                 // tags multiples (v1.18.2)
+	TagColors        map[string]string `json:"tag_colors,omitempty"` // clé de couleur par tag (v1.18.2)
+	KernelRun        string            `json:"kernel_run"`           // fichier d'ouverture du KERNEL (si désigné), chemin relatif
+	KernelSpokesFile string            `json:"kernel_spokes_file"`   // fichier de gestion des spokes du KERNEL (procédure de consolidation), chemin relatif
+	SpokeRun         string            `json:"spoke_run"`            // fichier run du spoke (si désigné), chemin relatif
+	SpokeRef         string            `json:"spoke_ref,omitempty"`  // spoke RÉFÉRENT désigné pour ce dépôt (1.22.16), nom ; "" = aucun
+	// Interrelations dépôt ↔ spoke ↔ KERNEL (1.24.2) — exposées dans les deux sens pour que l'agent lise
+	// le graphe complet sans le reconstruire. Tous omitempty : une ligne ordinaire reste nue.
+	SpokeKernel    string             `json:"spoke_kernel,omitempty"`     // (si Spoke) nom du KERNEL parent de CE spoke
+	Spokes         []string           `json:"spokes,omitempty"`           // (si Kernel) spokes rattachés à CE KERNEL
+	ReferencedBy   []string           `json:"referenced_by,omitempty"`    // (si Spoke) dépôts dont CE spoke est le spoke référent
+	SpokeRefKernel string             `json:"spoke_ref_kernel,omitempty"` // (si SpokeRef) KERNEL du spoke référent → chaîne dépôt→spoke→KERNEL
+	Corpus         []CorpusLinkView   `json:"corpus,omitempty"`           // mapping CORPUS↔dépôt (v1.18.2), chemins filtrés à la frontière agent
+	WebDAV         []ProjectWebDAVPub `json:"webdav,omitempty"`           // publications WebDAV de l'atelier (v1.22.10, rempli par la carte AGENT, pas la fenêtre)
 }
 
 // ProjectWebDAVPub : publication en ligne de l'atelier d'un projet — son arbre git déposé vers un
@@ -309,9 +316,11 @@ func (s *Service) ProjectsLight() []ProjectLightView {
 	kernelPaths := make(map[string]bool, len(s.cfg.Kernels))
 	kernelRun := make(map[string]string, len(s.cfg.Kernels))
 	kernelSpokesFile := make(map[string]string, len(s.cfg.Kernels))
+	kernelNameByPath := make(map[string]string, len(s.cfg.Kernels)) // cp → nom du KERNEL (1.24.2)
 	for _, k := range s.cfg.Kernels {
 		cp := config.CleanPath(k.LocalPath)
 		kernelPaths[cp] = true
+		kernelNameByPath[cp] = k.Name
 		if k.RunFile != "" {
 			kernelRun[cp] = k.RunFile
 		}
@@ -321,9 +330,18 @@ func (s *Service) ProjectsLight() []ProjectLightView {
 	}
 	spokePaths := make(map[string]bool, len(s.cfg.Spokes))
 	spokeRun := make(map[string]string, len(s.cfg.Spokes))
+	spokeNameByPath := make(map[string]string, len(s.cfg.Spokes))   // cp → nom du spoke (1.24.2)
+	spokeKernelByName := make(map[string]string, len(s.cfg.Spokes)) // nom spoke (minuscule) → KERNEL parent
+	spokesByKernel := make(map[string][]string, len(s.cfg.Kernels)) // nom KERNEL (minuscule) → spokes rattachés
 	for _, sp := range s.cfg.Spokes {
 		cp := config.CleanPath(sp.LocalPath)
 		spokePaths[cp] = true
+		spokeNameByPath[cp] = sp.Name
+		spokeKernelByName[strings.ToLower(sp.Name)] = sp.Kernel
+		if sp.Kernel != "" {
+			lk := strings.ToLower(sp.Kernel)
+			spokesByKernel[lk] = append(spokesByKernel[lk], sp.Name)
+		}
 		if sp.RunFile != "" {
 			spokeRun[cp] = sp.RunFile
 		}
@@ -381,6 +399,21 @@ func (s *Service) ProjectsLight() []ProjectLightView {
 			Changed: len(sum.Changed), Describe: sum.Describe, LastDate: sum.LastDate,
 		}
 	}
+	// Index inverse spoke → dépôts qui le référencent (1.24.2) : la boucle « dépôt → spoke référent »
+	// lue dans l'autre sens, pour qu'un spoke sache quels dépôts il sert sans que l'agent la reconstruise.
+	referencedBy := make(map[string][]string, len(projs))
+	for _, p := range projs {
+		if p.SpokeRef != "" {
+			ls := strings.ToLower(p.SpokeRef)
+			referencedBy[ls] = append(referencedBy[ls], p.Name)
+		}
+	}
+	for k := range spokesByKernel {
+		sort.Strings(spokesByKernel[k])
+	}
+	for k := range referencedBy {
+		sort.Strings(referencedBy[k])
+	}
 	out := make([]ProjectLightView, 0, len(projs))
 	for _, p := range projs {
 		tags := p.TagList()
@@ -408,10 +441,24 @@ func (s *Service) ProjectsLight() []ProjectLightView {
 				v.Kernel = true
 				v.KernelRun = kernelRun[cp]
 				v.KernelSpokesFile = kernelSpokesFile[cp]
+				if sl := spokesByKernel[strings.ToLower(kernelNameByPath[cp])]; len(sl) > 0 {
+					v.Spokes = sl
+				}
 			}
 			if spokePaths[cp] {
 				v.Spoke = true
 				v.SpokeRun = spokeRun[cp]
+				name := spokeNameByPath[cp]
+				v.SpokeKernel = spokeKernelByName[strings.ToLower(name)]
+				if rb := referencedBy[strings.ToLower(name)]; len(rb) > 0 {
+					v.ReferencedBy = rb
+				}
+			}
+		}
+		// Chaîne dépôt → spoke référent → KERNEL : on résout le KERNEL du spoke référent (1.24.2).
+		if p.SpokeRef != "" {
+			if k := spokeKernelByName[strings.ToLower(p.SpokeRef)]; k != "" {
+				v.SpokeRefKernel = k
 			}
 		}
 		out = append(out, v)

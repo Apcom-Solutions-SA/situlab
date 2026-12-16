@@ -81,6 +81,18 @@ func cmdMap() *cobra.Command {
 					fmt.Fprintf(cmd.OutOrStdout(), "    atelier : %s/%s @ %s\n", p.Atelier.Owner, p.Atelier.Repo, p.Atelier.Instance)
 					fmt.Fprintf(cmd.OutOrStdout(), "    local   : %s\n", local)
 					fmt.Fprintf(cmd.OutOrStdout(), "    vitrines: %d (production ; reliées par promotion)\n", p.Vitrines)
+					// Interrelations dépôt ↔ spoke ↔ KERNEL (1.24.2), brutes et dans les deux sens.
+					if p.Kernel && len(p.Spokes) > 0 {
+						fmt.Fprintf(cmd.OutOrStdout(), "    spokes  : %s\n", strings.Join(p.Spokes, ", "))
+					}
+					if p.Spoke {
+						if p.SpokeKernel != "" {
+							fmt.Fprintf(cmd.OutOrStdout(), "    kernel  : %s\n", p.SpokeKernel)
+						}
+						if len(p.ReferencedBy) > 0 {
+							fmt.Fprintf(cmd.OutOrStdout(), "    réf-par : %s  (dépôts dont ce spoke est le spoke référent)\n", strings.Join(p.ReferencedBy, ", "))
+						}
+					}
 					// Publications WebDAV (v1.22.10) : où l'arbre de l'atelier est déposé en ligne, et quand.
 					for _, w := range p.WebDAV {
 						dir := w.Dir
@@ -105,7 +117,11 @@ func cmdMap() *cobra.Command {
 					// Spoke référent (1.22.16) : maillon « dépôt git → spoke » de la chaîne de contexte des
 					// retours. Pour traiter les retours des maquettes de ce dépôt, ouvre d'abord ce spoke.
 					if p.SpokeRef != "" {
-						fmt.Fprintf(cmd.OutOrStdout(), "    spoke-réf: %s  (ouvre-le pour traiter les retours des maquettes de ce dépôt ; voir `situlab retours chain`)\n", p.SpokeRef)
+						chain := p.SpokeRef
+						if p.SpokeRefKernel != "" {
+							chain += " → KERNEL " + p.SpokeRefKernel
+						}
+						fmt.Fprintf(cmd.OutOrStdout(), "    spoke-réf: %s  (ouvre-le pour traiter les retours des maquettes de ce dépôt ; voir `situlab retours chain`)\n", chain)
 					}
 					// Correspondance CORPUS↔dépôt (v1.18.2) : fichiers/dossiers cloud reliés à ce projet,
 					// filtrés par le périmètre autorisé. [IA:actif/partiel/inactif] = cet agent voit-il ce chemin.

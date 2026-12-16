@@ -1196,6 +1196,17 @@ function webdavBadgeHTML(p) {
   return `<span class="classeur-webdav${published ? " on" : ""}" role="button" tabindex="0" data-webdav-open="${esc(first.conn)}" data-webdav-dir="${esc(first.dir || "")}" title="${tip}">${ico("upload", 11)} ${published ? "en ligne" : "relié"}</span>`;
 }
 
+// Petit glyphe spoke (12px) pour les pieds de carte et les actions de survol (NAV_ICO.spokes est en 24).
+const ICO_SPOKE_SM = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.3"/><ellipse cx="12" cy="12" rx="9.2" ry="4.3" transform="rotate(-28 12 12)"/><circle cx="20" cy="8" r="1.5" fill="currentColor" stroke="none"/></svg>';
+
+// spokeBadgeHTML : pastille « spoke référent » sur la carte d'un dépôt de la liste (1.24.2). Indicateur
+// DYNAMIQUE de la liaison git → spoke ; la gestion (relier/changer/retirer) passe par l'action « spoke »
+// au survol. Vit DANS la carte-bouton : un clic dessus ouvre le détail (où le lien est montré en grand).
+function spokeBadgeHTML(p) {
+  const s = (p.spoke_ref || "").trim(); if (!s) return "";
+  return `<span class="classeur-spk" title="Spoke référent : ${esc(s)} · maillon de la chaîne WebDAV → git → spoke">${ICO_SPOKE_SM}<span>${esc(s)}</span></span>`;
+}
+
 // openWebDAVDeposit : saute à la vue Dépôt WebDAV sur la bonne connexion, en demandant de focaliser
 // (surligner + défiler) la carte du dossier concerné dans la cartographie.
 function openWebDAVDeposit(conn, dir) {
@@ -1226,7 +1237,7 @@ function classeurCardHTML(p, dotsHTML) {
     <span class="classeur-tab">${iconHTML(p.icon, "classeur-ico")}<span class="classeur-name">${esc(p.name)}</span>${dotsHTML || ""}${kTab}</span>
     <span class="classeur-body">
       <span class="classeur-repo"><span class="classeur-k">atelier</span> <span class="org">${esc(atl.owner || "")}/</span>${esc(atl.repo || "")}</span>
-      <span class="classeur-foot">${chealthHTML(p)}${webdavBadgeHTML(p)}<span class="classeur-state" data-tone="${v.tone}">${esc(v.label)}</span></span>
+      <span class="classeur-foot">${chealthHTML(p)}${webdavBadgeHTML(p)}${spokeBadgeHTML(p)}<span class="classeur-state" data-tone="${v.tone}">${esc(v.label)}</span></span>
     </span>
   </button>`;
 }
@@ -1379,8 +1390,10 @@ async function renderProjects(live) {
     const dots = tags.length ? `<span class="classeur-dots">${tags.map((t) => `<span class="ctag-dot" style="--tc:${TAG_COLOR(colorOf[t] || tagAutoColor(t))}" title="${esc(t)}"></span>`).join("")}</span>` : "";
     // Deux actions de carte discrètes (au survol), côte à côte (#21, 1.19) : « modifier le projet »
     // (nom, icône, atelier, vitrines, désappairer) ET « classer » (tags). Même style, pas de fouillis.
+    const spkOn = !!(p.spoke_ref || "").trim();
     const edit = `<span class="card-acts">` +
       `<button type="button" class="ctag-edit" data-editproj="${esc(p.name)}" title="Modifier le projet « ${esc(p.name)} »">${ico("gear", 12)}<span>modifier</span></button>` +
+      `<button type="button" class="ctag-edit${spkOn ? " on" : ""}" data-spk="${esc(p.name)}" title="${spkOn ? `Spoke référent : ${esc(p.spoke_ref)} · changer / retirer` : `Relier un spoke référent à « ${esc(p.name)} »`}">${ICO_SPOKE_SM}<span>${spkOn ? "spoke" : "+ spoke"}</span></button>` +
       `<button type="button" class="ctag-edit" data-tag="${esc(p.name)}" title="Gérer les tags de « ${esc(p.name)} »">${tags.length ? `${ICO_TAG}<span>tags</span>` : "+ classer"}</button>` +
       `</span>`;
     return `<div class="desig-wrap">${classeurCardHTML(p, dots)}${edit}</div>`;
@@ -1404,6 +1417,8 @@ async function renderProjects(live) {
       if (ep) { ev.stopPropagation(); const b = (state.projRows || []).find((x) => x.name === ep.dataset.editproj); if (b) editProjectModal(b); return; }
       const tg = ev.target.closest("[data-tag]");
       if (tg) { ev.stopPropagation(); return tagProjectModal(tg.dataset.tag); }
+      const sp = ev.target.closest("[data-spk]");
+      if (sp) { ev.stopPropagation(); const row = (state.projRows || []).find((x) => x.name === sp.dataset.spk) || {}; return spokePickerModal(sp.dataset.spk, row.spoke_ref || "", () => renderProjects()); }
       const c = ev.target.closest("[data-open-project]"); if (c) openProject(c.dataset.openProject);
     };
   };
@@ -1633,34 +1648,116 @@ async function renderProject(name) {
 // « dépôt git → spoke » de la chaîne de contexte « maquette WebDAV → dépôt git → spoke » : un agent lancé
 // sur une maquette ouvre d'abord ce spoke (sa procédure de lancement) pour se contextualiser. Écriture de
 // config locale (sans PIN, comme Modifier) ; visible aussi en sens inverse dans la vue SPOKES.
+// 1.24.2 : au lieu d'un <select> brut, le spoke référent se montre en CARTE-FLUX futuriste, à l'image
+// de « CORPUS relié » dessous — le lien dynamique « dépôt git → spoke » avec l'identité du spoke
+// (mission, KERNEL parent, procédure de lancement) et des actions Changer / Retirer. Relier/changer/
+// retirer passe par le MÊME sélecteur (spokePickerModal) que les cartes de la liste « Dépôts git ».
 async function renderSpokeRefBar(name) {
   const host = el("proj-spokeref"); if (!host) return;
   let spokes = [], cur = "";
   try {
-    const sp = (await App().Spokes()) || [];
-    spokes = sp.map((s) => s && s.name).filter(Boolean);
+    spokes = ((await App().Spokes()) || []).filter((s) => s && s.name);
     const rows = (await App().ProjectsLight()) || [];
     const me = rows.find((p) => p.name === name);
     cur = (me && me.spoke_ref) || "";
   } catch (e) { if (isLocked(e)) return; }
+  // Ni spoke désigné sur le poste, ni liaison existante : rien à relier → on n'encombre pas la fiche.
   if (!spokes.length && !cur) { host.innerHTML = ""; return; }
-  const opts = [`<option value="">— aucun —</option>`]
-    .concat(spokes.map((s) => `<option value="${esc(s)}"${s === cur ? " selected" : ""}>${esc(s)}</option>`));
-  if (cur && !spokes.includes(cur)) opts.push(`<option value="${esc(cur)}" selected>${esc(cur)} (absent)</option>`);
-  host.innerHTML = `<div class="spokeref-bar">
-      <span class="spokeref-ic" aria-hidden="true">${NAV_ICO.spokes}</span>
-      <span class="spokeref-lbl">Spoke référent</span>
-      <select class="inp spokeref-sel" id="spokeref-sel" title="Spoke à ouvrir en premier quand on travaille sur ce dépôt (chaîne WebDAV → git → spoke)">${opts.join("")}</select>
-      <span class="spokeref-hint muted">${cur ? "maillon de la chaîne WebDAV → git → spoke" : "aucun maillon spoke pour ce dépôt"}</span>
+
+  const refresh = () => renderSpokeRefBar(name);
+  const SICO = NAV_ICO.spokes, GICO = NAV_ICO.git;
+
+  if (!cur) {
+    // Empty-state RICHE (schéma du flux en version fantôme), aligné sur CORPUS relié — invite à relier.
+    host.innerHTML = `<div class="pcx-empty-rich spkx-empty">
+      <div class="pcx-empty-viz" aria-hidden="true">
+        <span class="pcx-node pcx-src">${GICO}<span class="pcx-nname">dépôt git</span></span>
+        <span class="pcx-wire ghost"><i></i></span>
+        <span class="pcx-node spkx-node">${SICO}<span class="pcx-nname">spoke</span></span>
+      </div>
+      <div class="pcx-empty-ttl">Reliez un spoke référent</div>
+      <p class="pcx-empty-txt">Le <b>spoke référent</b> est le maillon « dépôt git → spoke » de la chaîne de contexte : un agent lancé sur une maquette de ce dépôt ouvre d'abord ce spoke pour se situer.</p>
+      <button class="btn btn-primary" id="spkx-connect">${ico("link", 14)} Relier un spoke référent</button>
     </div>`;
-  const sel = el("spokeref-sel");
-  if (sel) sel.onchange = async () => {
-    try {
-      await App().SetProjectSpoke(name, sel.value);
-      toast(sel.value ? "Spoke référent : " + sel.value : "Spoke référent retiré", "ok");
-      renderSpokeRefBar(name);
-    } catch (e) { if (isLocked(e)) return handleLock(); toast(cleanErr(e), "err"); sel.value = cur; }
+    const b = el("spkx-connect");
+    if (b) b.onclick = () => spokePickerModal(name, cur, refresh);
+    return;
+  }
+
+  // Lié : carte-flux « magique » teintée spoke. Nœud cible = le spoke, avec mission + KERNEL + run-file.
+  const spk = spokes.find((s) => (s.name || "").toLowerCase() === cur.toLowerCase());
+  const missing = !spk;
+  const mission = (spk && spk.mission) || "";
+  const kernel = (spk && spk.kernel) || "";
+  const runFile = (spk && spk.run_file) || "";
+  const metaBits = [];
+  if (kernel) metaBits.push(`<span class="spkx-meta-bit" title="KERNEL parent">${NAV_ICO.kernel}<span>${esc(kernel)}</span></span>`);
+  metaBits.push(runFile
+    ? `<span class="spkx-meta-bit ok" title="Procédure de lancement : ${esc(runFile)}">${ico("check", 12)}<span>procédure de lancement</span></span>`
+    : `<span class="spkx-meta-bit warn" title="Ce spoke n'a pas de fichier d'ouverture">${ico("info", 12)}<span>sans procédure de lancement</span></span>`);
+  const missionRow = mission ? `<div class="spkx-mission" title="Mission du spoke">${esc(mission)}</div>` : "";
+  const warnRow = missing ? `<div class="spkx-mission warn">${ico("info", 12)}<span>Ce spoke n'est plus désigné sur ce poste : la liaison pointe vers « ${esc(cur)} ».</span></div>` : "";
+
+  host.innerHTML = `<div class="pcx-magic pcx-spoke spkx-card${missing ? " spkx-missing" : ""}">
+    <div class="pcx-head">
+      <span class="pcx-cloud spkx-title">${SICO}<span>Spoke référent</span></span>
+      <span class="pcx-acts">
+        <button class="lnk" id="spkx-edit">Changer</button>
+        <button class="btn-icon danger" id="spkx-unlink" title="Retirer le spoke référent" aria-label="Retirer le spoke référent">${ICO_TRASH}</button>
+      </span>
+    </div>
+    <div class="pcx-flow">
+      <span class="pcx-node pcx-src" title="Ce dépôt git">${GICO}<span class="pcx-nname">${esc(name)}</span></span>
+      <span class="pcx-wire" aria-hidden="true"><i></i></span>
+      <span class="pcx-node spkx-node" title="${esc(mission || cur)}">${SICO}<span class="pcx-nname">${esc(cur)}</span></span>
+    </div>
+    ${missionRow}${warnRow}
+    <div class="spkx-foot"><span class="spkx-meta">${metaBits.join("")}</span><span class="spkx-hint muted">maillon de la chaîne WebDAV → git → spoke</span></div>
+  </div>`;
+  const e = el("spkx-edit"); if (e) e.onclick = () => spokePickerModal(name, cur, refresh);
+  const u = el("spkx-unlink"); if (u) u.onclick = async () => {
+    try { await App().SetProjectSpoke(name, ""); toast("Spoke référent retiré", "ok"); refresh(); }
+    catch (err) { if (isLocked(err)) return handleLock(); toast(cleanErr(err), "err"); }
   };
+}
+
+// spokePickerModal : relier / changer / retirer le SPOKE RÉFÉRENT d'un dépôt. Source UNIQUE, réutilisée
+// par la fiche détail ET par les cartes de la liste « Dépôts git » (1.24.2). Écriture de config locale
+// (sans PIN, comme « Modifier »). onDone repeint la surface appelante.
+async function spokePickerModal(projectName, cur, onDone) {
+  cur = (cur || "").trim();
+  let spokes = [];
+  try { spokes = ((await App().Spokes()) || []).filter((s) => s && s.name); }
+  catch (e) { if (isLocked(e)) return handleLock(); toast(cleanErr(e), "err"); return; }
+  const SICO = NAV_ICO.spokes;
+  const low = (s) => (s || "").toLowerCase();
+  const item = (s) => {
+    const on = low(s.name) === low(cur);
+    const sub = [s.mission, s.kernel ? "KERNEL : " + s.kernel : ""].filter(Boolean).join(" · ");
+    const tail = on
+      ? `<span class="spk-pick-chk">${ico("check", 15)}</span>`
+      : (s.run_file ? "" : `<span class="spk-pick-flag" title="Ce spoke n'a pas de procédure de lancement">${ico("info", 13)}</span>`);
+    return `<button type="button" class="spk-pick${on ? " on" : ""}" data-spk="${esc(s.name)}">
+      <span class="spk-pick-ic">${SICO}</span>
+      <span class="spk-pick-txt"><span class="spk-pick-name">${esc(s.name)}</span>${sub ? `<span class="spk-pick-sub">${esc(sub)}</span>` : ""}</span>${tail}</button>`;
+  };
+  const noneItem = `<button type="button" class="spk-pick spk-pick-none${!cur ? " on" : ""}" data-spk="">
+      <span class="spk-pick-ic">${ICO_TRASH}</span>
+      <span class="spk-pick-txt"><span class="spk-pick-name">Aucun spoke référent</span><span class="spk-pick-sub">retirer la liaison</span></span>${!cur ? `<span class="spk-pick-chk">${ico("check", 15)}</span>` : ""}</button>`;
+  const listHTML = spokes.length
+    ? spokes.map(item).join("")
+    : `<div class="pcx-empty">Aucun spoke désigné sur ce poste. Désignez un dépôt comme SPOKE dans le menu <b>SPOKES</b> pour pouvoir le relier.</div>`;
+  openModal(`Spoke référent de « ${esc(projectName)} »`, `<div class="spk-pickwrap">
+    <p class="sub" style="margin-top:0">Le spoke à ouvrir en premier quand un agent travaille sur ce dépôt · maillon « chaîne WebDAV → git → spoke ».</p>
+    <div class="spk-picklist">${(cur ? noneItem : "") + listHTML}</div>
+  </div>`, null);
+  if (el("modal-ok")) el("modal-ok").classList.add("hidden");
+  const apply = async (val) => {
+    try { await App().SetProjectSpoke(projectName, val); closeModal(); toast(val ? "Spoke référent : " + val : "Spoke référent retiré", "ok"); if (onDone) onDone(); }
+    catch (e) { if (isLocked(e)) return handleLock(); toast(cleanErr(e), "err"); }
+  };
+  const body = el("modal-body");
+  if (body) body.querySelectorAll(".spk-pick").forEach((b) => b.onclick = () => apply(b.dataset.spk));
 }
 
 // reloadProjectGit : recharge l'affichage git d'un projet APRÈS un geste local (créer/basculer/

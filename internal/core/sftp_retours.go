@@ -509,6 +509,9 @@ type WebDAVChain struct {
 	Spoke       string `json:"spoke,omitempty"`      // spoke référent désigné pour ce dépôt
 	SpokeRun    string `json:"spoke_run,omitempty"`  // fichier de lancement du spoke (chemin relatif)
 	SpokePath   string `json:"spoke_path,omitempty"` // clone local du spoke
+	// Guide agent de la PLATEFORME lab (1.24.2) : <origine de la connexion>/docs/agent.md — comment le lab
+	// fonctionne (BaaS, passerelle, conventions), à lire pour se contextualiser. Dérivé, donc multi-tenant.
+	LabAgentDoc string `json:"lab_agent_doc,omitempty"`
 }
 
 // WebDAVChain résout la chaîne de contexte d'un projet WebDAV (par slug). Best-effort : chaque maillon
@@ -523,6 +526,9 @@ func (s *Service) WebDAVChain(name, slug string) (*WebDAVChain, error) {
 		return nil, err
 	}
 	out := &WebDAVChain{Conn: sc.Name, Slug: slug}
+	if base := mappingBaseURL(sc); base != "" {
+		out.LabAgentDoc = base + "/docs/agent.md"
+	}
 	if m, mErr := s.SFTPGitMapping(name); mErr == nil && m != nil && m.Supported {
 		for _, p := range m.Projects {
 			if p.Slug == slug {

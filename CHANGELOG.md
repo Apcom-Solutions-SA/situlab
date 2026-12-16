@@ -2,6 +2,22 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.24.2] — 2026-12-16
+
+Cycle **1.24**. Lisibilité des relations **dépôt ↔ spoke ↔ KERNEL** pour les agents, et polissage du lien « Spoke référent ». Basé sur **1.24.1**. Aucune évolution côté sécurité (reste sur Go 1.27.5).
+
+### Ajouté
+
+- **Spoke référent en carte-flux (fiche d'un dépôt).** Le `<select>` laisse place à une carte qui montre le lien animé **dépôt git → spoke**, l'identité du spoke (mission, KERNEL parent, présence de la procédure de lancement) et des actions **Changer / Retirer**, à l'image de « CORPUS relié » juste en dessous. Sans spoke relié, une invite riche propose d'en relier un.
+- **Liaison spoke depuis la liste « Dépôts git ».** Chaque carte porte une **pastille** du spoke référent quand il existe, et une action **spoke** au survol (relier / changer / retirer) via un sélecteur partagé avec la fiche détail.
+- **Interrelations dépôt ↔ spoke ↔ KERNEL dans `situlab map` et MCP `situlab_map`, résolues dans les deux sens.** Sur un dépôt : `spoke_ref` + `spoke_ref_kernel` (chaîne dépôt→spoke→KERNEL) ; sur un spoke : `spoke_kernel` + `referenced_by[]` (les dépôts qu'il sert) ; sur un KERNEL : `spokes[]`. Champs `omitempty`.
+- **Guide agent de la plateforme lab dans la chaîne de contexte.** `WebDAVChain` expose `lab_agent_doc`, dérivé de l'origine de la connexion WebDAV (`<origine>/docs/agent.md`), donc multi-tenant. `situlab retours chain` et MCP `retours_chain` le remontent.
+
+### Modifié
+
+- **Message « Dire bonjour à mon agent ».** Onglets renommés : « Lancer une ouverture » devient **« Lancer un spoke »**, « WebDAV » devient **« Lancer un projet lab »** ; segment restylé, libellés sur une seule ligne. Le message d'ouverture d'un spoke liste les **dépôts git qui le référencent** ; celui d'un KERNEL, ses **spokes**. Le message « Lancer un projet lab » invite l'agent à lire le **guide agent du lab** (`lab_agent_doc`) pour se contextualiser.
+- **`docs/AGENTS.md`** : relations dépôt ↔ spoke ↔ KERNEL documentées dans la carte.
+
 ## [1.24.1] — 2026-12-15
 
 Cycle **1.24**. **Companion de lab 2.1** : SituLab relaie les capacités dont un agent a besoin pour **cadrer** puis construire une app auto-hébergée (sans jamais sortir des largeurs du BaaS), toujours **à travers SituLab** (clé nominative jamais remise à l'agent, écritures sous la politique PIN du dépôt). Étend le contrat 1.24 sans nouveau secret. **NB** : les capacités distantes (capabilities, schema/requests, files, enveloppe d'erreur enrichie) ne sont pleinement actives qu'une fois **lab 2.1 déployée** ; côté SituLab elles sont prêtes et testées (unitaire) — le round-trip live se fait quand lab 2.1 est en ligne.

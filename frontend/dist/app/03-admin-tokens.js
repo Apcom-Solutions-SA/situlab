@@ -302,8 +302,12 @@ function firstPromptText(kind, exe, docPath) {
 // Au lieu de faire lister puis demander « ouvre xxx », on remet un prompt qui aboutit DIRECTEMENT à
 // l'ouverture des cibles choisies. Volontairement SEC : accès + fiche + ordre d'ouverture. targets =
 // [{type:"kernel"|"spoke", name}]. Si targets vide → retombe sur le message global (firstPromptText).
-function targetedPromptText(kind, exe, docPath, targets) {
+// ctx (1.24.2) = { reposBySpoke:{spokeLower:[{name,owner,repo}]}, spokesByKernel:{kernelLower:[names]} } :
+// complète chaque cible par ses relations (un spoke ← ses dépôts git ; un KERNEL → ses spokes). Brut.
+function targetedPromptText(kind, exe, docPath, targets, ctx) {
   if (!targets || !targets.length) return firstPromptText(kind, exe, docPath);
+  ctx = ctx || {};
+  const reposBySpoke = ctx.reposBySpoke || {}, spokesByKernel = ctx.spokesByKernel || {};
   exe = exe || "situlab";
   const isMcp = kind === "mcp";
   const acces = isMcp
@@ -329,13 +333,32 @@ function targetedPromptText(kind, exe, docPath, targets) {
       ? `Ouvre dans l'ordre : ${liste}. Pour chaque cible : ${detail}. Lis son fichier d'ouverture et suis-le avant la suivante.`
       : `Ouvre dans l'ordre : ${liste}. Pour chaque cible, lis le fichier d'ouverture renvoyé et suis-le avant la suivante : ${detail}.`;
   }
-  return [
+  // Relations de chaque cible (1.24.2), brutes : un spoke ← les dépôts git qu'il référence ; un KERNEL
+  // → ses spokes. L'agent sait d'emblée sur quels dépôts porte le spoke qu'il ouvre.
+  const rel = [];
+  targets.forEach((t) => {
+    const low = (t.name || "").toLowerCase();
+    if (t.type === "spoke") {
+      const repos = reposBySpoke[low] || [];
+      if (repos.length) rel.push(`- ${t.name} ← dépôts git : ${repos.map((r) => `${r.name} (${r.owner}/${r.repo})`).join(", ")}.`);
+    } else if (t.type === "kernel") {
+      const sp = spokesByKernel[low] || [];
+      if (sp.length) rel.push(`- ${t.name} → spokes : ${sp.join(", ")}.`);
+    }
+  });
+  const lines = [
     "On travaille ensemble avec SituLab, mon utilitaire git : tu prépares, je garde la main (PIN quand il le faut).",
     "",
     acces,
     fiche,
     ordre,
-  ].join("\n");
+  ];
+  if (rel.length) {
+    lines.push("");
+    lines.push("Relations (lecture SituLab) :");
+    rel.forEach((r) => lines.push(r));
+  }
+  return lines.join("\n");
 }
 
 // webdavPromptText : message de CONTEXTUALISATION pour une maquette WebDAV (1.22.16, élargi 1.22.18). Il remet
@@ -351,6 +374,7 @@ function webdavPromptText(kind, exe, docPath, wd, chain) {
   const git = (chain && chain.git_url) || (wd && wd.git) || "";
   const spoke = chain && chain.spoke ? chain.spoke : "";
   const spokeRun = chain && chain.spoke_run ? chain.spoke_run : "";
+  const labDoc = (chain && chain.lab_agent_doc) ? chain.lab_agent_doc : ""; // guide agent de la plateforme lab (1.24.2)
   const acces = isMcp
     ? "Tu me pilotes SituLab par les outils MCP « situlab » : lectures libres, toute écriture distante passe par mon PIN sur le poste."
     : `SituLab est ici : "${exe}". Appelle-le par ce chemin complet. Toute écriture distante passe par mon PIN sur le poste.`;
@@ -360,9 +384,11 @@ function webdavPromptText(kind, exe, docPath, wd, chain) {
     "",
     acces,
     fiche,
-    "",
-    `Contexte du jour : la maquette WebDAV « ${name} » (dépôt « ${(wd && wd.conn) || ""} »${wd && wd.dir ? `, dossier ${wd.dir}` : ""}).`,
   ];
+  // Guide agent de la PLATEFORME lab (1.24.2) : comment le lab fonctionne, à lire pour se contextualiser.
+  if (labDoc) lines.push(`Le lab fournit un guide agent : lis ${labDoc} (fonctionnement de la plateforme lab) pour te contextualiser.`);
+  lines.push("");
+  lines.push(`Contexte du jour : la maquette WebDAV « ${name} » (dépôt « ${(wd && wd.conn) || ""} »${wd && wd.dir ? `, dossier ${wd.dir}` : ""}).`);
   if (git) lines.push(`Elle est publiée depuis le dépôt git ${git}.`);
   if (spoke) {
     lines.push(isMcp
@@ -404,11 +430,20 @@ async function aiHelloModal(kind) {
   // manque un fichier d'ouverture, à définir dans KERNEL/SPOKES ▸ Modifier (geste fenêtre). Seules les
   // cibles AVEC run_file sont sélectionnables/ouvrables.
   let targets = [];
+  // Contexte des relations (1.24.2) : spoke ← dépôts git qui le référencent, KERNEL → ses spokes. Sert à
+  // compléter le message d'ouverture avec les dépôts concernés, sans que l'agent reconstruise le graphe.
+  const helloCtx = { reposBySpoke: {}, spokesByKernel: {} };
   try {
     const ks = (await App().Kernels()) || [];
     const sp = (await App().Spokes()) || [];
     ks.forEach((k) => { if (k && k.name) targets.push({ type: "kernel", name: k.name, hasRun: !!k.run_file, path: k.local_path || "" }); });
     sp.forEach((s) => { if (s && s.name) targets.push({ type: "spoke", name: s.name, hasRun: !!s.run_file, path: s.local_path || "" }); });
+    sp.forEach((s) => { if (s && s.name && s.kernel) (helloCtx.spokesByKernel[s.kernel.toLowerCase()] = helloCtx.spokesByKernel[s.kernel.toLowerCase()] || []).push(s.name); });
+    const rows = (await App().ProjectsLight()) || [];
+    rows.forEach((p) => {
+      const ref = (p.spoke_ref || "").trim();
+      if (ref) (helloCtx.reposBySpoke[ref.toLowerCase()] = helloCtx.reposBySpoke[ref.toLowerCase()] || []).push({ name: p.name, owner: (p.atelier || {}).owner || "", repo: (p.atelier || {}).repo || "" });
+    });
   } catch (e) {}
 
   const hasTargets = targets.some((t) => t.hasRun); // au moins une cible ouvrable (avec run_file)
@@ -478,8 +513,8 @@ async function aiHelloModal(kind) {
     <div class="hello-eyebrow">Message de présentation</div>
     <div class="seg hello-tabs" id="hello-tabs" role="tablist">
       <button type="button" data-tab="global" class="on">${ico("chat", 13)} Prompt global</button>
-      <button type="button" data-tab="open">${ico("rocket", 13)} Lancer une ouverture</button>
-      <button type="button" data-tab="webdav">${ico("upload", 13)} WebDAV</button>
+      <button type="button" data-tab="open">${ico("rocket", 13)} Lancer un spoke</button>
+      <button type="button" data-tab="webdav">${ico("upload", 13)} Lancer un projet lab</button>
     </div>
     <div id="hello-pane" class="hello-pane">${paneGlobal}</div>
   </div>`;
@@ -489,7 +524,7 @@ async function aiHelloModal(kind) {
     if (tab === "open") {
       const chosen = Array.from(document.querySelectorAll(".hello-chip.on")).map((c) => targets[+c.dataset.i]).filter(Boolean);
       if (!chosen.length) { toast("Choisissez au moins une cible à ouvrir", "err"); return; }
-      await copyPrompt(targetedPromptText(kind, exe, docPath, chosen), { close: true, title: "Message d'ouverture" });
+      await copyPrompt(targetedPromptText(kind, exe, docPath, chosen, helloCtx), { close: true, title: "Message d'ouverture" });
     } else if (tab === "webdav") {
       const sel = document.querySelector(".hello-chip.wd.on");
       if (!sel) { toast("Choisissez une maquette WebDAV", "err"); return; }

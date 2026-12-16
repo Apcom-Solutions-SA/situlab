@@ -3,7 +3,7 @@
 > Court par choix. **SituLab EST la carte** : interroge-le (`situlab map`, `--output json`,
 > `situlab <groupe> --help`) au lieu de deviner. Ce fichier cadre et oriente ; il ne recopie pas la
 > référence des commandes, qui vit dans `situlab --help`, toujours à jour. Lisible aussi dans l'app
-> (menu *Aide*). Binaire : `situlab` (Windows : `situlab.exe`). Version : **1.22.22**.
+> (menu *Aide*). Binaire : `situlab` (Windows : `situlab.exe`). Version : **1.24.2**.
 
 ## Si tu es l'agent IA, commence ici
 
@@ -36,6 +36,7 @@
 | Tu veux… | Demande à SituLab |
 |---|---|
 | l'organisation du poste | `situlab map --output json` |
+| les **interrelations** dépôt ↔ spoke ↔ KERNEL (deux sens) | `situlab map --output json` : sur un dépôt `spoke_ref` + `spoke_ref_kernel` (chaîne dépôt→spoke→KERNEL) ; sur un spoke `spoke_kernel` + `referenced_by[]` (dépôts servis) ; sur un KERNEL `spokes[]` |
 | la liaison CORPUS↔dépôt d'un projet (dossiers/fichiers cloud reliés + accès IA) | `situlab map --output json` (champ `corpus`) |
 | où un projet est **publié en ligne** (dépôt git → dossier WebDAV, dernière publication) | `situlab map --output json` (champ `webdav`) |
 | l'index inverse « dépôt git → dépôt WebDAV » (toutes connexions) | `situlab sftp links --output json` |
