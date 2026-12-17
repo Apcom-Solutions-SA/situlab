@@ -124,7 +124,26 @@ async function renderMini() {
 
   let ver = "";
   try { ver = await App().AppVersion(); } catch (_) {}
-  const foot = (statusHTML) => `<div class="mini-foot2"><span class="mini-ver">SituLab ${esc(ver)}</span>${statusHTML || ""}</div>`;
+  // Pied de la mini : la version est CLIQUABLE → ouvre le centre de mise à jour en GRANDE fenêtre.
+  // Si une MAJ est connue (state.updateInfo, partagé avec l'app), un marqueur « MAJ x » l'annonce (1.24.3).
+  const verUpd = !!(state.updateInfo && !state.updateInfo.error && state.updateInfo.update_available);
+  const verTag = verUpd ? ` <span class="ver-upd-tag">MAJ ${esc(state.updateInfo.latest)}</span>` : "";
+  const verTip = verUpd ? "Mise à jour disponible — ouvrir le centre de mise à jour en grand" : "Ouvrir le centre de mise à jour en grand";
+  const foot = (statusHTML) => `<div class="mini-foot2"><button type="button" class="mini-ver${verUpd ? " version-upd" : ""}" id="mini-ver" title="${verTip}">SituLab ${esc(ver)}${verTag}</button>${statusHTML || ""}</div>`;
+  // wireMiniVer : clic → grande fenêtre sur le centre de mise à jour ; + sonde fraîche en fond qui allume
+  // le marqueur « MAJ » sans re-rendre tout le popover. Appelé dans CHAQUE branche qui peint un pied.
+  const wireMiniVer = () => {
+    const mv = el("mini-ver");
+    if (mv) mv.onclick = () => enterFullAt(() => { try { openUpdateCenter(); } catch (_) {} });
+    probeUpdate(false).then(() => {
+      const m2 = el("mini-ver");
+      if (m2 && state.updateInfo && !state.updateInfo.error && state.updateInfo.update_available && !m2.querySelector(".ver-upd-tag")) {
+        m2.classList.add("version-upd");
+        m2.innerHTML = `SituLab ${esc(ver)} <span class="ver-upd-tag">MAJ ${esc(state.updateInfo.latest)}</span>`;
+        m2.title = "Mise à jour disponible — ouvrir le centre de mise à jour en grand";
+      }
+    }).catch(() => {});
+  };
 
   // Actions requises/bloquantes ? La mini INVITE à les résoudre (elle ne les fait jamais ici) et ouvre la
   // vue « Mise en route » dans la GRANDE fenêtre. (Tant que les requis ne sont pas faits, les domaines sont
@@ -143,6 +162,7 @@ async function renderMini() {
       + foot("");
     const r = el("mini-resolve");
     if (r) r.onclick = () => enterFullAt(() => { try { navTo("setup"); } catch (_) {} });
+    wireMiniVer();
     miniHealth();
     return;
   }
@@ -190,6 +210,7 @@ async function renderMini() {
   // de la modale (jamais de scroll vertical), puis on le rend à sa taille nominale à la fermeture.
   const ia = el("mini-agent"); if (ia) ia.onclick = () => openHello();
 
+  wireMiniVer();
   miniHealth();
   miniRetours();
 }

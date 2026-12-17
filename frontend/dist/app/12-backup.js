@@ -23,11 +23,12 @@ function bkPicto(role) {
 async function renderBackup() {
   const view = el("view");
   view.innerHTML = pageHero("backup", ico("shield", 26), "BACKUP",
-      "Vos plans de sauvegarde des dépôts vers un cloud. Sans PIN, à l'ouverture, à la fermeture ou à la demande.",
+      "Deux sauvegardes, automatiques en arrière-plan toutes les 30 min, sans PIN : vos PARAMÈTRES (chiffrés) et vos DÉPÔTS (vers un cloud).",
       `<button class="btn btn-ghost btn-sm" id="bk-journal-link">${ico("activity", 14)} Journal</button><button class="btn btn-primary btn-sm" id="bk-new">${ico("plus", 14)} Nouveau plan</button>`) +
-    `<div id="bk-list"><div class="skeleton"></div></div>`;
+    `<div id="bk-settings"></div><div class="bk-section-title">${ico("shield", 15)} Sauvegarde des dépôts</div><div id="bk-list"><div class="skeleton"></div></div>`;
   el("bk-new").onclick = () => backupTunnel(null);
   el("bk-journal-link").onclick = () => navTo("bkjournal");
+  renderSettingsBackup();
   try { state.corpusClouds = (await App().FileClouds()) || []; } catch (e) { if (isLocked(e)) return handleLock(); }
   // Dépendance BACKUP ⟸ CORPUS (1.19) : un plan de sauvegarde vise un dossier d'un cloud. Sans aucun
   // cloud connecté, « Nouveau plan » mène à une impasse — on désactive l'action et on oriente d'abord
@@ -59,13 +60,6 @@ async function renderBackup() {
     box.querySelectorAll("[data-journal]").forEach((b) => b.onclick = () => navTo("bkjournal"));
     box.querySelectorAll("[data-run]").forEach((b) => b.onclick = () => runBackupFlow(b.dataset.run));
     box.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { const p = plans.find((x) => x.name === b.dataset.edit); if (p) backupTunnel(p); });
-    box.querySelectorAll("[data-bkauto]").forEach((b) => b.onclick = async () => {
-      const p = plans.find((x) => x.name === b.dataset.bkauto); if (!p) return;
-      try {
-        await App().SaveBackupPlan(p.name, { name: p.name, type: p.type, scope: p.scope, repos: p.repos, layer: p.layer, source: p.source, form: p.form, routine: p.routine, cloud: p.cloud, dest: p.dest, overwrite: !!p.overwrite, archives: p.archives || 0, auto: !p.auto, every_min: p.every_min || 30 });
-        toast(p.auto ? "Sauvegarde automatique désactivée" : "Sauvegarde automatique activée (toutes les 30 min)", "ok"); renderBackup();
-      } catch (e) { toast(cleanErr(e), "err"); }
-    });
     box.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => {
       const nm = b.dataset.rm;
       confirmDelete({
@@ -78,6 +72,89 @@ async function renderBackup() {
       });
     });
   }
+}
+
+// renderSettingsBackup : carte « Sauvegarde des paramètres » (1.24.3). Pousse une copie CHIFFRÉE de
+// l'environnement complet (réglages, dépôts, connexions, trousseau ré-enveloppé) vers lab.apcom — 2e
+// destination, en plus des .slbak locaux. Opération CŒUR ↔ lab, jamais l'agent : chiffré sur le poste
+// (clé dérivée du jeton WebDAV) avant l'envoi ; lab ne voit que du chiffré. Auto · 30 min, sans PIN.
+async function renderSettingsBackup() {
+  const box = el("bk-settings"); if (!box) return;
+  let sb = {}, conns = [];
+  try { sb = (await App().SettingsBackupCfg()) || {}; } catch (_) {}
+  try { conns = ((await App().SFTPConns()) || []).filter((c) => typeof sftpIsWeb === "function" ? sftpIsWeb(c) : true); } catch (_) {}
+  box.innerHTML = `<div class="bk-section-title">${ico("gear", 15)} Sauvegarde des paramètres</div>` + bkSettingsCardHTML(sb, conns);
+  const connSel = el("sb-conn");
+  const chosen = () => (connSel ? connSel.value : (sb.conn || ""));
+  const en = el("sb-enable");
+  if (en) en.onclick = async () => {
+    try { await App().SetSettingsBackup(chosen(), !sb.enabled); toast(sb.enabled ? "Sauvegarde des paramètres désactivée" : "Sauvegarde des paramètres activée (chiffrée, 30 min)", "ok"); renderSettingsBackup(); }
+    catch (e) { toast(cleanErr(e), "err"); }
+  };
+  if (connSel) connSel.onchange = async () => { try { await App().SetSettingsBackup(chosen(), sb.enabled); } catch (_) {} };
+  const now = el("sb-now");
+  if (now) now.onclick = async () => {
+    now.disabled = true;
+    try {
+      const r = await App().LabBackupPushNow(chosen(), "", true);
+      toast(r && r.skipped ? "Rien n'a changé depuis la dernière sauvegarde" : "Paramètres sauvegardés sur lab (chiffrés)", "ok");
+      renderSettingsBackup();
+    } catch (e) { toast(cleanErr(e), "err"); } finally { now.disabled = false; }
+  };
+  const rs = el("sb-restore");
+  if (rs) rs.onclick = () => settingsRestoreModal(chosen());
+}
+
+// bkSettingsCardHTML : la carte de réglage (ou l'invite à brancher une connexion WebDAV).
+function bkSettingsCardHTML(sb, conns) {
+  if (!conns.length) {
+    return `<div class="bk-card bk-settings-card">
+      <div class="bk-main"><b>Vers lab.apcom (chiffré)</b>
+        <span class="bk-meta">Aucune connexion WebDAV lab. Branchez-en une (Réglages ▸ Connexions WebDAV) pour sauvegarder vos paramètres sur lab.</span></div></div>`;
+  }
+  const enabled = !!sb.enabled;
+  const opts = conns.map((c) => `<option value="${esc(c.name)}"${sb.conn === c.name ? " selected" : ""}>${esc(c.name)}</option>`).join("");
+  const last = sb.last_run ? "dernière : " + esc(fmtWhen(sb.last_run)) : "jamais sauvegardés sur lab";
+  return `<div class="bk-card bk-settings-card">
+    <div class="bk-main"><b>Vers lab.apcom (chiffré)</b>
+      <span class="bk-flow">${ico("lock", 13)} Environnement complet → <b>lab</b> via <select id="sb-conn" class="inp inp-sm">${opts}</select></span>
+      <span class="bk-meta">Chiffré sur votre poste avant l'envoi (clé dérivée du jeton WebDAV) ; lab ne peut pas les lire. auto · 30 min · ${last}. Lab conserve les 10 dernières.</span></div>
+    <div class="bk-act">
+      <button class="btn btn-ghost btn-sm${enabled ? " on" : ""}" id="sb-enable" title="Sauvegarde automatique des paramètres vers lab, toutes les 30 min">${ico("clock", 14)} ${enabled ? "auto ✓" : "activer"}</button>
+      <button class="icon-save" id="sb-now" title="Sauvegarder les paramètres maintenant" aria-label="Sauvegarder les paramètres maintenant">${ico("save")}</button>
+      <button class="btn btn-ghost btn-sm" id="sb-restore">${ico("download", 14)} Récupérer…</button>
+    </div></div>`;
+}
+
+// settingsRestoreModal : liste les sauvegardes de paramètres sur lab (plus récente d'abord) ; un clic
+// télécharge + déchiffre (cœur) + restaure. La clé vient du jeton WebDAV ; le clair ne passe jamais par
+// l'agent. Grise si aucune connexion/jeton valide.
+async function settingsRestoreModal(conn) {
+  openModal("Récupérer les paramètres depuis lab", `<div class="field"><div id="sbr-list"><div class="skeleton"></div></div>
+    <p class="sub">La récupération télécharge une sauvegarde chiffrée, la déchiffre sur votre poste (jeton WebDAV requis) et REMPLACE vos réglages par catégorie. La plus récente est en tête.</p></div>`, null);
+  const okBtn = el("modal-ok"); if (okBtn) okBtn.classList.add("hidden");
+  let idx = null;
+  try { idx = await App().LabBackupList(conn); }
+  catch (e) { el("sbr-list").innerHTML = `<div class="callout warn">${esc(cleanErr(e))}</div>`; return; }
+  const items = (idx && idx.backups) || [];
+  if (!items.length) { el("sbr-list").innerHTML = `<div class="muted">Aucune sauvegarde de paramètres sur lab pour ce membre.</div>`; return; }
+  el("sbr-list").innerHTML = items.map((b, i) => `<button class="sbr-row" data-id="${esc(b.id)}">
+    <span class="sbr-name">${esc(b.filename || b.id)}${i === 0 ? ' <span class="pill ok">plus récente</span>' : ""}</span>
+    <span class="sbr-meta">${esc(fmtWhen(b.created_at))} · ${fmtBytes ? fmtBytes(b.size) : b.size + " o"}</span></button>`).join("");
+  el("sbr-list").querySelectorAll("[data-id]").forEach((row) => row.onclick = () => {
+    const id = row.dataset.id;
+    confirmDelete({
+      title: "Restaurer cette sauvegarde ?",
+      lead: "Vos réglages actuels seront <b>remplacés</b> par ceux de la sauvegarde (par catégorie : réglages, dépôts, connexions git/cloud).",
+      items: ["Les connexions, dépôts suivis, désignations KERNEL/spoke et politiques importés remplacent les actuels"],
+      safe: ["Vos dépôts git locaux sur le disque ne sont pas touchés", "La sauvegarde reste sur lab (rien n'est supprimé)"],
+      confirmLabel: "Restaurer",
+      onConfirm: async () => {
+        try { await App().LabBackupRestore(conn, id); closeModal(); toast("Paramètres restaurés depuis lab", "ok"); renderBackup(); }
+        catch (e) { toast(cleanErr(e), "err"); }
+      },
+    });
+  });
 }
 
 // renderBkJournal : page dédiée au JOURNAL des sauvegardes (lien depuis BACKUP).
@@ -127,9 +204,9 @@ function bkCardHTML(b, lastRun) {
   return `<div class="bk-card">
     <div class="bk-main"><b>${esc(b.name)}</b>
       <span class="bk-flow">${bkWhat(b)} → <b>${esc(b.cloud)}</b><code>${esc(b.dest || "/")}</code></span>
-      <span class="bk-meta">${legacy ? "plan simple" : `${esc(bkFormLabel(b.form))} · ${esc(b.layer || "local")} · à chaque fermeture · ${b.overwrite ? (b.archives ? "écrase +" + b.archives + " arch." : "écrase") : "cumulatif"}`} · ${statut}</span></div>
+      <span class="bk-meta">${legacy ? "plan simple" : `${esc(bkFormLabel(b.form))} · ${esc(b.layer || "local")} · auto · 30 min · ${b.overwrite ? (b.archives ? "écrase +" + b.archives + " arch." : "écrase") : "cumulatif"}`} · ${statut}</span></div>
     <div class="bk-act"><button class="icon-save" data-run="${esc(b.name)}" title="Sauvegarder « ${esc(b.name)} » maintenant" aria-label="Sauvegarder « ${esc(b.name)} » maintenant">${ico("save")}</button>
-      ${legacy ? "" : `<button class="btn btn-ghost btn-sm${b.auto ? " on" : ""}" data-bkauto="${esc(b.name)}" title="Sauvegarde automatique en arrière-plan (toutes les ${b.every_min || 30} min, tant que SituLab est ouvert)">${ico("clock", 14)} ${b.auto ? "auto ✓ (" + (b.every_min || 30) + " min)" : "auto"}</button>`}
+      ${legacy ? "" : `<span class="bk-auto-chip" title="Sauvegarde automatique en arrière-plan, toutes les 30 min (tant que SituLab est ouvert et déverrouillé)">${ico("clock", 14)} auto · 30 min</span>`}
       ${legacy ? "" : `<button class="btn btn-ghost btn-sm" data-edit="${esc(b.name)}">Modifier</button>`}
       <button class="icon-del" data-rm="${esc(b.name)}" title="Retirer le plan « ${esc(b.name)} »" aria-label="Retirer le plan de sauvegarde « ${esc(b.name)} »">${ICO_TRASH}</button></div></div>`;
 }

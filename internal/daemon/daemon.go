@@ -891,17 +891,55 @@ func (d *Daemon) dispatch(op string, a Args) (any, error) {
 			return d.svc.LabdataSchemaRequest(a.SFTP, a.Slug, a.Data, pin)
 		})
 
+	// --- Surface FICHIER du companion lab (2.1, 1.24.3) : arborescence servie d'un projet ---
+	// Lectures : classe LECTURE de la connexion (sans PIN par défaut — économie du manifeste).
+	case OpLabManifest:
+		reason := "Autoriser la LECTURE du manifeste du projet « " + a.Slug + " » sur « " + a.SFTP + " »"
+		return d.sftpReadGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			return d.svc.LabManifest(a.SFTP, a.Slug, a.Path, a.Hash, a.IfNoneMatch, pin)
+		})
+	case OpLabFileRead:
+		reason := "Autoriser la LECTURE du fichier « " + a.Path + " » du projet « " + a.Slug + " » sur « " + a.SFTP + " »"
+		return d.sftpReadGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			return d.svc.LabFileRead(a.SFTP, a.Slug, a.Path, a.IfNoneMatch, a.Out, pin)
+		})
+	// Publication : classe Publication (PIN par défaut). Le contenu vient d'un fichier LOCAL lu par SituLab.
+	case OpLabFileWrite:
+		reason := "Autoriser la PUBLICATION du fichier « " + a.Path + " » du projet « " + a.Slug + " » sur « " + a.SFTP + " »"
+		return d.sftpWriteGate(a.SFTP, reason, a, func(pin string) (any, error) {
+			return d.svc.LabFilePut(a.SFTP, a.Slug, a.Path, a.Local, a.IfMatch, a.OnExist, pin)
+		})
+	// Réorganisation : classe Réorganisation (PIN par défaut).
+	case OpLabFileMove:
+		reason := "Autoriser le DÉPLACEMENT « " + a.From + " » → « " + a.To + " » du projet « " + a.Slug + " » sur « " + a.SFTP + " »"
+		return d.sftpActionGate(a.SFTP, reason, config.SFTPMove, a, func(pin string) (any, error) {
+			return d.svc.LabFileMove(a.SFTP, a.Slug, a.From, a.To, a.IfMatch, a.OnExist, pin)
+		})
+	// Suppression : classe Suppression (PIN par défaut ; propriétaire du dépôt côté lab).
+	case OpLabFileDelete:
+		reason := "Autoriser la SUPPRESSION de « " + a.Path + " » du projet « " + a.Slug + " » sur « " + a.SFTP + " »"
+		return d.sftpActionGate(a.SFTP, reason, config.SFTPDelete, a, func(pin string) (any, error) {
+			return d.svc.LabFileDelete(a.SFTP, a.Slug, a.Path, pin)
+		})
+
 	default:
 		return nil, errors.New("opération inconnue : " + op)
 	}
 }
 
-// sftpWriteGate applique la politique PIN d'une connexion WebDAV à une action d'écriture (1.22.14) :
-// « forbid » refuse avant toute fenêtre PIN (fail-closed) ; « none » exécute en autonomie (session
-// garantie, aucun PIN) ; « pin » demande le PIN à l'humain puis exécute. run reçoit le PIN à transmettre
-// au cœur (vide pour « none »).
+// sftpWriteGate applique la politique PIN d'une connexion WebDAV à une PUBLICATION (classe Publication,
+// 1.22.14). Conservé tel quel pour tous les appelants historiques (dépôt, version, retours, données,
+// diffusion) ; délègue à sftpActionGate.
 func (d *Daemon) sftpWriteGate(conn, reason string, a Args, run func(pin string) (any, error)) (any, error) {
-	lvl, err := d.svc.SFTPActionLevel(conn, config.SFTPWrite)
+	return d.sftpActionGate(conn, reason, config.SFTPWrite, a, run)
+}
+
+// sftpActionGate applique la politique PIN d'une connexion WebDAV à une action d'écriture d'une CLASSE
+// donnée (publication / réorganisation / suppression ; 1.24.3) : « forbid » refuse avant toute fenêtre PIN
+// (fail-closed) ; « none » exécute en autonomie (session garantie, aucun PIN) ; « pin » demande le PIN à
+// l'humain puis exécute. run reçoit le PIN à transmettre au cœur (vide pour « none »).
+func (d *Daemon) sftpActionGate(conn, reason string, action config.SFTPAction, a Args, run func(pin string) (any, error)) (any, error) {
+	lvl, err := d.svc.SFTPActionLevel(conn, action)
 	if err != nil {
 		return nil, err
 	}
@@ -911,12 +949,43 @@ func (d *Daemon) sftpWriteGate(conn, reason string, a Args, run func(pin string)
 	case config.SFTPLevelNone:
 		return d.withSession(func() (any, error) { return run("") })
 	default:
-		pin, err := d.writePIN(reason, nil, "push", clampIntent(a.Intent))
+		pin, err := d.writePIN(reason, nil, sftpActionVisual(action), clampIntent(a.Intent))
 		if err != nil {
 			return nil, err
 		}
 		return run(pin)
 	}
+}
+
+// sftpReadGate applique la classe LECTURE d'une connexion WebDAV à une lecture de la surface fichier
+// (1.24.3) : « forbid » mure la classe côté agent (fail-closed, refus avant tout) ; « pin » exige le PIN
+// (l'humain a durci la lecture) ; « none » (défaut) exécute en session déverrouillée, sans PIN — c'est
+// l'intérêt économique du manifeste (vérifier la dérive en autonomie).
+func (d *Daemon) sftpReadGate(conn, reason string, a Args, run func(pin string) (any, error)) (any, error) {
+	lvl, err := d.svc.SFTPActionLevel(conn, config.SFTPRead)
+	if err != nil {
+		return nil, err
+	}
+	switch lvl {
+	case config.SFTPLevelForbid:
+		return nil, errors.New("lecture interdite par la politique de cette connexion WebDAV")
+	case config.SFTPLevelPIN:
+		pin, err := d.writePIN(reason, nil, "push", clampIntent(a.Intent))
+		if err != nil {
+			return nil, err
+		}
+		return run(pin)
+	default: // none / inherit→none
+		return d.withSession(func() (any, error) { return run("") })
+	}
+}
+
+// sftpActionVisual choisit l'habillage de la fenêtre PIN selon la classe (pur affichage, n'autorise rien).
+func sftpActionVisual(a config.SFTPAction) string {
+	if a == config.SFTPDelete {
+		return "delete"
+	}
+	return "push"
 }
 
 // sftpSourceOf construit la source de dépôt SFTP (fichiers ou git) depuis les Args.

@@ -87,6 +87,59 @@ func ParseBundle(data []byte) (*Bundle, error) {
 	return &b, nil
 }
 
+// --- Enveloppe OPAQUE pour stockage DISTANT (1.24.3) ---
+//
+// Un .slbak porte le Config en CLAIR (non secret, mais : noms de projets, hôtes, utilisateurs, chemins).
+// Acceptable pour un fichier LOCAL ; INACCEPTABLE vers un stockage distant qui ne doit JAMAIS lire le
+// contenu (sauvegarde des réglages vers lab). SealBlob enrobe donc l'INTÉGRALITÉ des octets dans une
+// enveloppe auto-portante entièrement chiffrée (magic/version ‖ KDF ‖ nonce ‖ ciphertext), sous une phrase
+// de passe (ici : le secret du jeton WebDAV). Aucune donnée en clair sensible hors du ciphertext. Sel ET
+// nonce aléatoires par appel ; reconstructible sur un poste neuf à partir de la seule phrase de passe.
+
+const (
+	sealedMagic   = "SITULAB-SEALED"
+	sealedVersion = 1
+	aadSealed     = "situlab-sealed-blob-v1"
+)
+
+// SealedBlob est l'enveloppe opaque sérialisée.
+type SealedBlob struct {
+	Magic   string    `json:"magic"`
+	Version int       `json:"version"`
+	KDF     kdfParams `json:"kdf"`
+	Enc     blob      `json:"enc"`
+}
+
+// SealBlob chiffre un contenu arbitraire sous une phrase de passe (Argon2id → AES-256-GCM).
+func SealBlob(passphrase string, plaintext []byte) ([]byte, error) {
+	salt := make([]byte, saltLen)
+	if _, err := rand.Read(salt); err != nil {
+		return nil, err
+	}
+	k := kdfParams{Algo: algoKDF, Salt: salt, Mem: defMemKiB, Time: defTime, Par: defPar}
+	kek := deriveKEK(passphrase, k)
+	defer zero(kek)
+	enc, err := seal(kek, plaintext, []byte(aadSealed))
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(SealedBlob{Magic: sealedMagic, Version: sealedVersion, KDF: k, Enc: enc})
+}
+
+// OpenBlob déchiffre une enveloppe produite par SealBlob, avec la même phrase de passe.
+func OpenBlob(passphrase string, data []byte) ([]byte, error) {
+	var s SealedBlob
+	if err := json.Unmarshal(data, &s); err != nil {
+		return nil, ErrFormat
+	}
+	if s.Magic != sealedMagic || s.Version != sealedVersion || !validKDF(s.KDF) {
+		return nil, ErrFormat
+	}
+	kek := deriveKEK(passphrase, s.KDF)
+	defer zero(kek)
+	return open(kek, s.Enc, []byte(aadSealed))
+}
+
 // InstallKeyring écrit un trousseau reçu d'un import sur un poste VIERGE comme trousseau local (il est
 // déjà verrouillé par le PIN de sauvegarde, qui devient le PIN local). Échoue si un trousseau existe.
 func InstallKeyring(f *File) error {

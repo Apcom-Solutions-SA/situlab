@@ -55,7 +55,9 @@ type SFTPConn struct {
 type SFTPAction string
 
 const (
-	SFTPWrite  SFTPAction = "write"  // dépôt/upload (y compris publication d'une version de maquette)
+	SFTPRead   SFTPAction = "read"   // lecture/inspection (GET fichier, manifeste, mapping, versions, scan retours)
+	SFTPWrite  SFTPAction = "write"  // dépôt/upload (y compris publication d'une version de maquette, PUT fichier)
+	SFTPMove   SFTPAction = "move"   // réorganisation : déplacer/renommer (POST deplacer), fichier ou dossier
 	SFTPDelete SFTPAction = "delete" // suppression distante (geste destructif)
 )
 
@@ -71,26 +73,40 @@ const (
 	SFTPLevelForbid  SFTPOpLevel = "forbid" // interdit à l'agent
 )
 
-// SFTPPINPolicy : politique PIN d'une connexion WebDAV, par action. Réglée en fenêtre, comme les
-// politiques git et cloud. Un niveau vide hérite du défaut (voir defaultSFTPLevel).
+// SFTPPINPolicy : politique PIN d'une connexion WebDAV, par CLASSE d'action (lecture / publication /
+// réorganisation / suppression). Réglée en fenêtre, comme les politiques git et cloud. Un niveau vide
+// hérite du défaut (voir defaultSFTPLevel). Les champs lecture et réorganisation sont arrivés en 1.24.3
+// avec la surface fichier du companion lab (GET fichier/manifeste, POST deplacer).
 type SFTPPINPolicy struct {
+	ReadLevel   SFTPOpLevel `json:"read_level,omitempty"`
 	WriteLevel  SFTPOpLevel `json:"write_level,omitempty"`
+	MoveLevel   SFTPOpLevel `json:"move_level,omitempty"`
 	DeleteLevel SFTPOpLevel `json:"delete_level,omitempty"`
 }
 
-// defaultSFTPLevel : niveau par défaut d'une action quand rien n'est choisi. Publier en WebDAV met des
-// fichiers EN LIGNE (geste visible) : PIN par défaut pour le dépôt comme pour la suppression — aucun
-// relâchement silencieux. L'utilisateur peut passer le dépôt en « sans PIN » pour l'autonomie de l'agent.
-func defaultSFTPLevel(SFTPAction) SFTPOpLevel { return SFTPLevelPIN }
+// defaultSFTPLevel : niveau par défaut d'une classe d'action quand rien n'est choisi. La LECTURE est
+// « sans PIN » par défaut (c'est tout l'intérêt économique du manifeste : vérifier la dérive en autonomie,
+// sans état). Tout le reste met des fichiers EN LIGNE ou les réorganise/supprime (gestes visibles) → PIN
+// par défaut, aucun relâchement silencieux. L'utilisateur peut durcir ou assouplir chaque classe en fenêtre.
+func defaultSFTPLevel(a SFTPAction) SFTPOpLevel {
+	if a == SFTPRead {
+		return SFTPLevelNone
+	}
+	return SFTPLevelPIN
+}
 
-// LevelFor renvoie le niveau effectif d'une action pour cette connexion (politique explicite, sinon
-// défaut).
+// LevelFor renvoie le niveau effectif d'une classe d'action pour cette connexion (politique explicite,
+// sinon défaut).
 func (c SFTPConn) LevelFor(a SFTPAction) SFTPOpLevel {
 	if c.PINPolicy != nil {
 		var lv SFTPOpLevel
 		switch a {
+		case SFTPRead:
+			lv = c.PINPolicy.ReadLevel
 		case SFTPWrite:
 			lv = c.PINPolicy.WriteLevel
+		case SFTPMove:
+			lv = c.PINPolicy.MoveLevel
 		case SFTPDelete:
 			lv = c.PINPolicy.DeleteLevel
 		}
@@ -249,20 +265,21 @@ func normalizeSFTPLevel(lv SFTPOpLevel) SFTPOpLevel {
 	}
 }
 
-// SetSFTPPINPolicy règle la politique PIN d'une connexion WebDAV (niveaux dépôt/suppression). Un niveau
-// vide (ou « inherit ») rétablit le défaut pour cette action. Si les deux retombent sur le défaut, la
-// politique est effacée (nil). Renvoie false si la connexion n'existe pas. Ne touche ni secret ni hôte.
-func (c *Config) SetSFTPPINPolicy(name string, write, del SFTPOpLevel) bool {
+// SetSFTPPINPolicy règle la politique PIN d'une connexion WebDAV par classe (lecture / publication /
+// réorganisation / suppression). Un niveau vide (ou « inherit ») rétablit le défaut pour cette classe. Si
+// les quatre retombent sur le défaut, la politique est effacée (nil). Renvoie false si la connexion
+// n'existe pas. Ne touche ni secret ni hôte.
+func (c *Config) SetSFTPPINPolicy(name string, read, write, move, del SFTPOpLevel) bool {
 	sc := c.FindSFTP(name)
 	if sc == nil {
 		return false
 	}
-	write, del = normalizeSFTPLevel(write), normalizeSFTPLevel(del)
-	if write == SFTPLevelInherit && del == SFTPLevelInherit {
+	read, write, move, del = normalizeSFTPLevel(read), normalizeSFTPLevel(write), normalizeSFTPLevel(move), normalizeSFTPLevel(del)
+	if read == SFTPLevelInherit && write == SFTPLevelInherit && move == SFTPLevelInherit && del == SFTPLevelInherit {
 		sc.PINPolicy = nil
 		return true
 	}
-	sc.PINPolicy = &SFTPPINPolicy{WriteLevel: write, DeleteLevel: del}
+	sc.PINPolicy = &SFTPPINPolicy{ReadLevel: read, WriteLevel: write, MoveLevel: move, DeleteLevel: del}
 	return true
 }
 

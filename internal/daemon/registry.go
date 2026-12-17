@@ -95,6 +95,13 @@ var opRegistry = map[string]opMeta{
 	// Companion lab 2.1 (1.24.1) : proposer un changement de schéma = écriture en ligne (politique PIN de
 	// la connexion). Les lectures (capabilities/schema_status/file) → défauts (non classées, pas de PIN).
 	OpLabdataSchemaRequest: {write: true, action: config.ActionPush, label: "push"},
+	// Surface FICHIER du companion lab (2.1, 1.24.3) : publier / réorganiser / supprimer un fichier servi =
+	// écriture en ligne, politique PIN de la connexion (classes Publication / Réorganisation / Suppression ;
+	// la porte exacte est choisie dans le dispatch selon la classe). Les lectures (manifest/file-read) →
+	// défauts (non classées), gardées par la classe Lecture dans le dispatch (sans PIN par défaut).
+	OpLabFileWrite:  {write: true, action: config.ActionPush, label: "push"},
+	OpLabFileMove:   {write: true, action: config.ActionPush, label: "push"},
+	OpLabFileDelete: {write: true, action: config.ActionPush, label: "push"},
 
 	// Non-write mais change l'état git local (nouveau dépôt suivi) → signal de rafraîchissement.
 	OpClone: {mutatesGit: true},

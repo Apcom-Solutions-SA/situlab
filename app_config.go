@@ -5,6 +5,7 @@ package main
 
 import (
 	"os"
+	"situlab/internal/config"
 	"situlab/internal/core"
 
 	wailsrt "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -15,6 +16,51 @@ func (a *App) ExportConfig(exportPIN string, categories []string) (string, error
 		return "", err
 	}
 	return a.svc.ExportConfig(exportPIN, categories)
+}
+
+// --- Sauvegarde CHIFFRÉE des réglages vers lab.apcom (1.24.3) ---
+// Opération CŒUR ↔ lab, INVISIBLE à l'agent : bindings FENÊTRE uniquement (aucun Op démon / CLI / MCP). Le
+// blob est chiffré côté SituLab (clé dérivée du jeton WebDAV) avant l'envoi ; lab ne voit que du chiffré.
+
+// SettingsBackupCfg renvoie le réglage courant (activé, connexion WebDAV, dernière sauvegarde).
+func (a *App) SettingsBackupCfg() config.SettingsBackupCfg {
+	if err := a.ready(); err != nil {
+		return config.SettingsBackupCfg{}
+	}
+	return a.svc.SettingsBackupCfg()
+}
+
+// SetSettingsBackup active/désactive la sauvegarde des réglages vers lab + fixe la connexion WebDAV.
+func (a *App) SetSettingsBackup(conn string, enabled bool) error {
+	if err := a.ready(); err != nil {
+		return err
+	}
+	return a.svc.SetSettingsBackup(conn, enabled)
+}
+
+// LabBackupPushNow pousse MAINTENANT une sauvegarde chiffrée (geste manuel). name vide = horodaté ; conn
+// vide = connexion configurée. force=true ignore le « rien n'a changé ».
+func (a *App) LabBackupPushNow(conn, name string, force bool) (*core.LabBackupPushResult, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.LabBackupPush(conn, name, force)
+}
+
+// LabBackupList liste les sauvegardes du membre sur lab (métadonnées seules).
+func (a *App) LabBackupList(conn string) (*core.LabBackupIndex, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.LabBackupList(conn)
+}
+
+// LabBackupRestore télécharge + déchiffre (cœur) + applique une sauvegarde choisie.
+func (a *App) LabBackupRestore(conn, id string) (*core.LabBackupRestoreResult, error) {
+	if err := a.ready(); err != nil {
+		return nil, err
+	}
+	return a.svc.LabBackupRestore(conn, id)
 }
 
 func (a *App) ListConfigBackups() []core.ConfigBackupInfo {

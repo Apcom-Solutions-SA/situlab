@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"situlab/internal/core"
+	"strings"
 	"time"
 
 	wailsrt "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -27,14 +28,16 @@ func (a *App) backupScheduler() {
 				continue
 			}
 			for _, p := range a.svc.Backups() {
-				if !p.Auto {
+				// Cadence FORCÉE 30 min (1.24.3) : toutes les options de fréquence ont été retirées, tous les
+				// plans GÉRÉS tournent en arrière-plan toutes les 30 min, en INCRÉMENTAL (seuls les dépôts dont
+				// les refs ont bougé sont ré-envoyés). Le flag Auto/EveryMin historique n'arbitre plus la
+				// cadence. Les plans HÉRITÉS (Type=="", mono-dépôt) sont exclus : leur moteur ré-empaquette et
+				// ré-envoie à chaque passage SANS détection de changement ni rétention — les forcer en auto
+				// ferait grossir le cloud sans fin. Ils restent manuels (et ne sont plus éditables en fenêtre).
+				if p.Type == "" {
 					continue
 				}
-				every := p.EveryMin
-				if every <= 0 {
-					every = 30
-				}
-				if backupDue(p.LastRun, every) {
+				if backupDue(p.LastRun, 30) {
 					name := p.Name
 					// Journal (1.20) : la sauvegarde AUTO ne passe pas par le démon ; on la trace ici pour
 					// qu'un échec silencieux (« pourquoi ma sauvegarde ne s'est pas lancée ? ») soit visible.
@@ -43,6 +46,16 @@ func (a *App) backupScheduler() {
 						a.svc.LogOp("auto", "backup.run", name, err == nil, err, 0, "")
 					}()
 				}
+			}
+			// Sauvegarde CHIFFRÉE des réglages vers lab (1.24.3) : même cadence forcée 30 min, en arrière-plan.
+			// Le push saute tout seul si rien n'a changé (empreinte du clair). Cœur ↔ lab, jamais l'agent.
+			if sb := a.svc.SettingsBackupCfg(); sb.Enabled && strings.TrimSpace(sb.Conn) != "" && backupDue(sb.LastRun, 30) {
+				conn := sb.Conn
+				go func() {
+					res, err := a.svc.LabBackupPush(conn, "", false)
+					skipped := err == nil && res != nil && res.Skipped
+					a.svc.LogOp("auto", "settings-backup.push", conn, err == nil, err, 0, map[bool]string{true: "inchangé", false: "poussé"}[skipped])
+				}()
 			}
 		}
 	}

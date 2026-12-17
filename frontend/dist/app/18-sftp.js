@@ -647,7 +647,7 @@ async function renderSettingsSFTP() {
       <div class="conn-left">${connLogo("sftp")}
         <div class="conn-main"><div class="conn-id"><b>${esc(c.name)}</b> ${pill}</div>
           <div class="conn-meta">${meta}</div></div></div>
-      <div class="conn-acts"><button class="lnk" data-browse="${esc(c.name)}">Parcourir</button>${c.default ? "" : `<button class="lnk" data-default="${esc(c.name)}">Défaut</button>`}${web ? `<button class="lnk" data-pin="${esc(c.name)}" title="Choisir ce qui exige votre PIN pour ce dépôt (publication, suppression)">PIN</button>` : ""}<button class="lnk" data-edit="${esc(c.name)}">Modifier</button><button class="icon-del" data-del="${esc(c.name)}" title="Supprimer « ${esc(c.name)} »" aria-label="Supprimer « ${esc(c.name)} »">${ICO_TRASH}</button></div></div>`;
+      <div class="conn-acts"><button class="lnk" data-browse="${esc(c.name)}">Parcourir</button>${c.default ? "" : `<button class="lnk" data-default="${esc(c.name)}">Défaut</button>`}${web ? `<button class="lnk" data-pin="${esc(c.name)}" title="Choisir ce qui exige votre PIN pour ce dépôt (lecture, publication, réorganisation, suppression)">PIN</button>` : ""}<button class="lnk" data-edit="${esc(c.name)}">Modifier</button><button class="icon-del" data-del="${esc(c.name)}" title="Supprimer « ${esc(c.name)} »" aria-label="Supprimer « ${esc(c.name)} »">${ICO_TRASH}</button></div></div>`;
   }).join("");
   box.onclick = (ev) => {
     const br = ev.target.closest("[data-browse]"), df = ev.target.closest("[data-default]"), pn = ev.target.closest("[data-pin]"), ed = ev.target.closest("[data-edit]"), dl = ev.target.closest("[data-del]");
@@ -668,22 +668,27 @@ function sftpOpLevel(c, op, defv) {
 }
 
 // sftpPINModal : FENÊTRE uniquement — l'humain choisit ce qui exige son PIN pour un dépôt WebDAV. Même
-// langage que les droits cloud : par action, sans PIN | PIN requis | interdiction. Défaut : PIN partout
-// (publier met des fichiers en ligne). « Sans PIN » rend l'action autonome pour l'agent.
+// langage que les droits cloud : par CLASSE d'action, sans PIN | PIN requis | interdiction. Quatre classes
+// (1.24.3) : Lecture (sans PIN par défaut — inspecter/manifeste en autonomie), Publication, Réorganisation
+// et Suppression (PIN par défaut : ces gestes touchent le contenu en ligne). « Interdiction » mure la
+// classe côté agent ; vous, en fenêtre, restez l'autorité.
 function sftpPINModal(c, onDone) {
   const seg = (id, cur) => `<div class="seg sm seg3" id="${id}">` +
     [["none", "Sans PIN"], ["pin", "PIN requis"], ["forbid", "Interdiction"]]
       .map(([v, lbl]) => `<button data-v="${v}"${cur === v ? ' class="on"' : ""}>${lbl}</button>`).join("") + `</div>`;
-  const w = sftpOpLevel(c, "write", "pin"), d = sftpOpLevel(c, "delete", "pin");
+  const r = sftpOpLevel(c, "read", "none"), w = sftpOpLevel(c, "write", "pin"),
+    m = sftpOpLevel(c, "move", "pin"), d = sftpOpLevel(c, "delete", "pin");
   openModal("PIN du dépôt WebDAV : " + c.name, `<div class="field">
-    <label>Publication (dépôt de fichiers, mise à jour git, version de maquette)</label>${seg("sp-w", w)}
+    <label>Lecture (inspecter un fichier servi, manifeste d'un dossier)</label>${seg("sp-r", r)}
+    <label>Publication (dépôt de fichiers, mise à jour git, version de maquette, écriture d'un fichier)</label>${seg("sp-w", w)}
+    <label>Réorganisation (déplacer / renommer un fichier ou dossier)</label>${seg("sp-m", m)}
     <label>Suppression distante</label>${seg("sp-d", d)}
-    <p class="sub">« Sans PIN » rend l'action autonome pour votre agent (dans une session déverrouillée). « Interdiction » la mure côté agent ; vous, en fenêtre, restez l'autorité. Par défaut, tout exige le PIN (publier met des fichiers en ligne).</p>
-    <div class="callout warn hidden" id="sp-warn">Avec « Sans PIN » en publication, votre agent pourra déposer et mettre à jour des maquettes EN LIGNE sans votre PIN.</div>
+    <p class="sub">« Sans PIN » rend la classe autonome pour votre agent (dans une session déverrouillée). « Interdiction » la mure côté agent. Par défaut, la LECTURE est sans PIN (inspecter la dérive en autonomie, sans rien changer) ; publier, réorganiser et supprimer exigent le PIN (ces gestes touchent le contenu en ligne).</p>
+    <div class="callout warn hidden" id="sp-warn">Avec « Sans PIN » en publication, réorganisation ou suppression, votre agent pourra modifier des maquettes EN LIGNE sans votre PIN.</div>
   </div>`, async () => {
     const pick = (id, def) => el(id).querySelector(".on")?.dataset.v || def;
     try {
-      await App().SetSFTPPINPolicy(c.name, pick("sp-w", "pin"), pick("sp-d", "pin"));
+      await App().SetSFTPPINPolicy(c.name, pick("sp-r", "none"), pick("sp-w", "pin"), pick("sp-m", "pin"), pick("sp-d", "pin"));
       closeModal();
       toast("Politique PIN enregistrée", "ok");
       (typeof onDone === "function" ? onDone : renderSettingsSFTP)();
@@ -692,8 +697,11 @@ function sftpPINModal(c, onDone) {
     }
   });
   el("modal-ok").textContent = "Enregistrer";
-  const warn = () => { const on = el("sp-w").querySelector(".on")?.dataset.v === "none"; el("sp-warn").classList.toggle("hidden", !on); };
-  ["sp-w", "sp-d"].forEach((id) => {
+  const warn = () => {
+    const on = ["sp-w", "sp-m", "sp-d"].some((id) => el(id).querySelector(".on")?.dataset.v === "none");
+    el("sp-warn").classList.toggle("hidden", !on);
+  };
+  ["sp-r", "sp-w", "sp-m", "sp-d"].forEach((id) => {
     const s = el(id);
     s.querySelectorAll("button").forEach((b) => (b.onclick = () => { s.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); warn(); }));
   });

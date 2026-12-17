@@ -930,6 +930,38 @@ func (r *remote) LabdataUpdateFiles(conn, slug, coll, id, data string, files []d
 	return &rec, err
 }
 
+// --- Surface FICHIER du companion lab (1.24.3) : manifeste, lecture, publication, réorganisation, suppression ---
+
+func (r *remote) LabManifest(conn, slug, subpath string, hash bool, ifNoneMatch string) (*core.LabManifest, error) {
+	var m core.LabManifest
+	err := r.call(daemon.OpLabManifest, daemon.Args{SFTP: conn, Slug: slug, Path: subpath, Hash: hash, IfNoneMatch: ifNoneMatch}, &m)
+	return &m, err
+}
+
+func (r *remote) LabFileRead(conn, slug, path, ifNoneMatch, out string) (*core.LabFile, error) {
+	var f core.LabFile
+	err := r.call(daemon.OpLabFileRead, daemon.Args{SFTP: conn, Slug: slug, Path: path, IfNoneMatch: ifNoneMatch, Out: out}, &f)
+	return &f, err
+}
+
+func (r *remote) LabFilePut(conn, slug, path, srcLocal, ifMatch, onExist string) (*core.LabFileWrite, error) {
+	var w core.LabFileWrite
+	err := r.call(daemon.OpLabFileWrite, daemon.Args{SFTP: conn, Slug: slug, Path: path, Local: srcLocal, IfMatch: ifMatch, OnExist: onExist}, &w)
+	return &w, err
+}
+
+func (r *remote) LabFileMove(conn, slug, from, to, ifMatch, onExist string) (*core.LabFileMoveResult, error) {
+	var m core.LabFileMoveResult
+	err := r.call(daemon.OpLabFileMove, daemon.Args{SFTP: conn, Slug: slug, From: from, To: to, IfMatch: ifMatch, OnExist: onExist}, &m)
+	return &m, err
+}
+
+func (r *remote) LabFileDelete(conn, slug, path string) (*core.LabFileDeleteResult, error) {
+	var d core.LabFileDeleteResult
+	err := r.call(daemon.OpLabFileDelete, daemon.Args{SFTP: conn, Slug: slug, Path: path}, &d)
+	return &d, err
+}
+
 // --- Sauvegardes git → cloud (v1.10) ---
 
 func (r *remote) Backups() ([]config.BackupPlan, error) {

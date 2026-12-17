@@ -198,6 +198,14 @@ const (
 	OpLabdataSchemaRequest = "labdata.schema_request" // proposer un changement de schéma à l'humain (écriture)
 	OpLabdataSchemaStatus  = "labdata.schema_status"  // suivre une demande de schéma (lecture)
 	OpLabdataFile          = "labdata.file"           // récupérer un fichier d'un enregistrement (lecture)
+	// Surface FICHIER du companion lab (2.1, contrat SituLab 1.24.3) : arborescence servie d'un projet.
+	// Lecture (manifeste/lecture) = classe Lecture (sans PIN par défaut) ; publication/réorganisation/
+	// suppression = classes Publication/Réorganisation/Suppression (PIN par défaut).
+	OpLabManifest   = "lab.manifest"    // inventaire d'un dossier servi, empreintes (lecture)
+	OpLabFileRead   = "lab.file-read"   // lire un fichier servi (lecture)
+	OpLabFileWrite  = "lab.file-write"  // publier un fichier servi (écriture → Publication)
+	OpLabFileMove   = "lab.file-move"   // déplacer/renommer un fichier ou dossier servi (écriture → Réorganisation)
+	OpLabFileDelete = "lab.file-delete" // supprimer un fichier ou dossier servi (écriture → Suppression)
 	// Journal local des opérations (1.20) : lecture + réglage du niveau + purge. Pas de PIN (réglage
 	// local, aucun secret). journal.level sans valeur = lecture du niveau courant.
 	OpJournalRead  = "journal.read"

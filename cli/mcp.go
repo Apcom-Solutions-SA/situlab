@@ -734,6 +734,31 @@ func mcpTools() []mcpTool {
 				return svc.LabdataFileGet(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "coll"), argStr(a, "id"), argStr(a, "filename"), argStr(a, "out"))
 			}},
 
+		// Surface FICHIER du companion lab (2.1, 1.24.3) : arborescence SERVIE d'un projet (maquette publiée),
+		// distincte des DONNÉES (collections). Lectures = classe Lecture (sans PIN par défaut) ; écritures =
+		// classes Publication / Réorganisation / Suppression (PIN selon la politique du dépôt). .versions/ est
+		// réservé au flux de versions (refusé ici en écriture).
+		{"lab_manifest", "Inventaire d'un dossier SERVI du projet (chemin, taille, ETag, et sha256 si hash=true) SANS rapatrier les octets : compare l'état publié à l'attendu. Présente if_none_match (ETag connu) pour un 304 « inchangé » (économie). Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "path": strProp("sous-dossier (vide = racine du projet)"), "hash": boolProp("demander les empreintes sha256 (plus coûteux)"), "if_none_match": strProp("ETag déjà connu : 304 si rien n'a bougé")}, "slug"),
+			func(a map[string]any) (any, error) {
+				return svc.LabManifest(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "path"), argBool(a, "hash", false), argStr(a, "if_none_match"))
+			}},
+		{"lab_file_read", "Lit un fichier SERVI du projet. Par défaut renvoie le TEXTE dans content (prévu pour HTML/CSS/JS/MD) ; pour un binaire, donne out = chemin local et le fichier est écrit sur disque (SavedTo). if_none_match pour un 304 (cache). Lecture.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "path": strProp("chemin du fichier servi"), "if_none_match": strProp("ETag déjà connu : 304 si inchangé"), "out": strProp("écrire les octets ici (binaire) au lieu de renvoyer le texte")}, "slug", "path"),
+			func(a map[string]any) (any, error) {
+				return svc.LabFileRead(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "path"), argStr(a, "if_none_match"), argStr(a, "out"))
+			}},
+		{"lab_file_write", "PUBLIE un fichier vers un chemin servi du projet. Le contenu vient d'un fichier LOCAL (file = chemin local, lu par SituLab, jamais remis à l'agent). if_match = ETag attendu de la cible (refuse 412 si elle a bougé) ; on_exist = overwrite|skip|fail. Plafond 25 Mio. .versions/ refusé. Écriture : PIN selon la POLITIQUE du dépôt.", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "path": strProp("chemin de destination servi"), "file": strProp("fichier LOCAL source (chemin)"), "if_match": strProp("ETag attendu de la cible (anti-écrasement)"), "on_exist": strProp("cible existante : overwrite|skip|fail")}, "slug", "path", "file"),
+			func(a map[string]any) (any, error) {
+				return svc.LabFilePut(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "path"), argStr(a, "file"), argStr(a, "if_match"), argStr(a, "on_exist"))
+			}},
+		{"lab_file_move", "DÉPLACE ou RENOMME un fichier ou dossier servi du projet (from → to). if_match = ETag attendu de la source ; on_exist = overwrite|skip|fail. .versions/ refusé des deux côtés. Écriture : PIN selon la POLITIQUE du dépôt (classe Réorganisation).", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "from": strProp("chemin source"), "to": strProp("chemin cible"), "if_match": strProp("ETag attendu de la source"), "on_exist": strProp("cible existante : overwrite|skip|fail")}, "slug", "from", "to"),
+			func(a map[string]any) (any, error) {
+				return svc.LabFileMove(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "from"), argStr(a, "to"), argStr(a, "if_match"), argStr(a, "on_exist"))
+			}},
+		{"lab_file_delete", "SUPPRIME un fichier ou dossier servi du projet. Réservé au propriétaire du dépôt côté lab (403 sinon). .versions/ refusé. Écriture : PIN selon la POLITIQUE du dépôt (classe Suppression).", obj(map[string]any{"conn": strProp("dépôt WebDAV (vide = défaut)"), "slug": strProp("identifiant du projet"), "path": strProp("chemin du fichier/dossier servi")}, "slug", "path"),
+			func(a map[string]any) (any, error) {
+				return svc.LabFileDelete(argStr(a, "conn"), argStr(a, "slug"), argStr(a, "path"))
+			}},
+
 		// --- Sauvegardes git → cloud (v1.10) ---
 		{"backup_list", "Liste les plans de sauvegarde git → cloud.", obj(map[string]any{}),
 			func(a map[string]any) (any, error) { return svc.Backups() }},

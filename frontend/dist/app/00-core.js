@@ -61,6 +61,8 @@ const ICON_PATHS = {
   broom: '<path d="M20 4 10.5 13.5"/><path d="M9 12 12 15 9 19 5 16Z"/><path d="M10 13 6.3 17"/><path d="M11 14 7.7 18"/>',
   // copier (1.22.14) : deux feuillets superposés — copier une URL ou un chemin dans le presse-papiers.
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  // grille (1.24.3) : quatre tuiles rangées — action « Organiser mes dépôts » (ranger/aligner).
+  grid: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
 };
 function ico(name, size) {
   const p = ICON_PATHS[name]; if (!p) return "";
@@ -485,7 +487,7 @@ function playPinChime() {
 let pinEventBound = false;
 let gitEventBound = false;
 async function init() {
-  try { el("version").textContent = "SituLab " + (await App().AppVersion()); } catch (e) {}
+  try { state.appVersion = await App().AppVersion(); } catch (e) {}
   // Pastille de version ACTIVE (1.21.1, besoin #3) : un clic ouvre les Réglages › À propos et lance la
   // vérification. En arrière-plan, on interroge la dernière Release publique (backend, hors CSP) et, si
   // une MAJ existe, on signale « ● MAJ vX » sur la pastille. Silencieux en cas d'échec réseau.
@@ -615,33 +617,65 @@ function showFatal(msg) {
 }
 
 
-// checkVersionBadge (1.21.1, besoin #3) : rend la pastille de version cliquable (→ Réglages/À propos
-// + vérification) et, en arrière-plan, signale discrètement une MAJ disponible. Tout échec est avalé :
-// la pastille reste un simple numéro de version, jamais de fausse alerte.
-function checkVersionBadge() {
+// probeUpdate (1.24.3) : sonde la dernière Release publique via le backend (la CSP interdit ce fetch
+// depuis la fenêtre) et MÉMORISE le verdict dans state.updateInfo — source unique partagée par le pied
+// de menu, l'À propos et la mini-fenêtre. Silencieux en cas d'échec (garde le dernier verdict connu, pas
+// de fausse alerte). Anti-martèlement de l'API GitHub : au plus une sonde /30 min, sauf force.
+async function probeUpdate(force) {
+  const now = Date.now();
+  if (!force && state._updProbedAt && (now - state._updProbedAt) < 30 * 60 * 1000) return state.updateInfo;
+  try {
+    const info = await App().CheckUpdate();
+    if (info && !info.error) { state.updateInfo = info; state._updProbedAt = now; }
+    return state.updateInfo;
+  } catch (e) { return state.updateInfo; }
+}
+
+// applyVersionBadge (1.24.3) : (re)peint le pied de menu « SituLab x.y.z » et, si une MAJ est connue
+// (state.updateInfo), un marqueur « MAJ x » qui attire l'œil vers le centre de mise à jour. Idempotent :
+// appelable après n'importe quel repaint sans empiler d'état. Sert aussi de rafraîchissement depuis l'À
+// propos (runUpdateCheck l'appelle pour que le footer reflète aussitôt un verdict trouvé à la main).
+function applyVersionBadge() {
   const box = el("version"); if (!box) return;
+  const cur = state.appVersion || "";
+  const info = state.updateInfo;
+  const upd = !!(info && !info.error && info.update_available);
   box.classList.add("version-btn");
+  box.classList.toggle("version-upd", upd);
   box.setAttribute("role", "button");
   box.setAttribute("tabindex", "0");
-  box.title = "Vérifier les mises à jour";
-  const go = () => {
-    // Cible l'onglet « À propos » (pas l'onglet par défaut « Compte & sécurité ») : state.settabTarget
-    // est consommé une fois par renderSettings (cf. 07b-settings.js).
-    try { state.settabTarget = "about"; } catch (e) {}
-    try { navTo("settings"); } catch (e) {}
-    setTimeout(() => { if (typeof runUpdateCheck === "function") runUpdateCheck(); }, 160);
-  };
-  box.onclick = go;
-  box.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); } };
-  // Sonde silencieuse de MAJ.
-  (async () => {
-    try {
-      const info = await App().CheckUpdate();
-      if (info && !info.error && info.update_available) {
-        box.classList.add("version-upd");
-        box.title = "Mise à jour disponible : " + (info.latest || "") + " — cliquez pour mettre à jour";
-        box.innerHTML = "SituLab " + esc(info.current) + ` <span class="ver-upd-tag">MAJ ${esc(info.latest)}</span>`;
-      }
-    } catch (e) { /* silencieux */ }
-  })();
+  if (upd) {
+    box.title = "Mise à jour disponible : " + (info.latest || "") + " — cliquez pour mettre à jour";
+    box.innerHTML = `SituLab ${esc(cur)} <span class="ver-upd-tag">MAJ ${esc(info.latest)}</span>`;
+  } else {
+    box.title = "Vérifier les mises à jour";
+    box.textContent = "SituLab " + cur;
+  }
+}
+
+// openUpdateCenter (1.24.3) : point d'entrée UNIQUE vers le centre de mise à jour (Réglages › À propos)
+// avec relance d'une vérification. Partagé par le pied de menu et la mini-fenêtre. settabTarget est
+// consommé une fois par renderSettings (cf. 07b-settings.js).
+function openUpdateCenter() {
+  try { state.settabTarget = "about"; } catch (e) {}
+  try { navTo("settings"); } catch (e) {}
+  setTimeout(() => { if (typeof runUpdateCheck === "function") runUpdateCheck(); }, 160);
+}
+
+// checkVersionBadge (1.21.1, besoin #3 ; fiabilisé 1.24.3) : rend le pied de menu cliquable (→ centre de
+// mise à jour) et sonde en arrière-plan AVEC REPRISE. La version antérieure ne sondait qu'une fois au
+// démarrage, sans relais : si cette 1re sonde ratait (réseau pas prêt, lenteur GitHub), le badge restait
+// muet alors que l'À propos, déclenché plus tard, voyait bien la MAJ. On repeint désormais depuis l'état
+// partagé, et on re-sonde au retour de focus + périodiquement.
+function checkVersionBadge() {
+  const box = el("version"); if (!box) return;
+  applyVersionBadge();
+  box.onclick = openUpdateCenter;
+  box.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openUpdateCenter(); } };
+  (async () => { await probeUpdate(false); applyVersionBadge(); })();
+  if (!state._updWatch) {
+    state._updWatch = true;
+    try { window.addEventListener("focus", async () => { await probeUpdate(false); applyVersionBadge(); }); } catch (e) {}
+    try { setInterval(async () => { await probeUpdate(true); applyVersionBadge(); }, 6 * 60 * 60 * 1000); } catch (e) {}
+  }
 }

@@ -385,8 +385,10 @@ function webdavPromptText(kind, exe, docPath, wd, chain) {
     acces,
     fiche,
   ];
-  // Guide agent de la PLATEFORME lab (1.24.2) : comment le lab fonctionne, à lire pour se contextualiser.
-  if (labDoc) lines.push(`Le lab fournit un guide agent : lis ${labDoc} (fonctionnement de la plateforme lab) pour te contextualiser.`);
+  // Guide agent de la PLATEFORME lab : on POINTE vers le manuel du lab (lu en direct, à jour) plutôt
+  // que de décrire le lab ici (prose figée dans la build, qui vieillit). Garde-fou de médiation collé
+  // au pointeur : l'agent qui lit le manuel du lab ne doit pas croire à un accès direct au backend.
+  if (labDoc) lines.push(`Le lab a son propre guide agent : lis ${labDoc} pour te contextualiser sur la plateforme. Tu n'accèdes au lab qu'à travers moi (SituLab), jamais en direct.`);
   lines.push("");
   lines.push(`Contexte du jour : la maquette WebDAV « ${name} » (dépôt « ${(wd && wd.conn) || ""} »${wd && wd.dir ? `, dossier ${wd.dir}` : ""}).`);
   if (git) lines.push(`Elle est publiée depuis le dépôt git ${git}.`);
@@ -399,7 +401,10 @@ function webdavPromptText(kind, exe, docPath, wd, chain) {
   }
   const slug = (wd && wd.slug) || "<slug>";
   lines.push("");
-  lines.push("Le dépôt WebDAV (lab.apcom) porte les retours clients — un fil par page et par version : statut, réponses, captures, parfois un tracé du client sur la zone visée — et les versions publiées de la maquette. SituLab relie maquette → dépôt git → spoke.");
+  // Orientation seule : le dépôt porte retours + versions, SituLab relie la chaîne. Le MODÈLE des
+  // retours (fil par page/version, statut, captures, tracé) est du fonctionnement de plateforme :
+  // il vit dans le guide agent du lab, pas dans cette prose figée.
+  lines.push("Le dépôt WebDAV (lab.apcom) porte les retours clients et les versions publiées de la maquette ; SituLab relie maquette → dépôt git → spoke.");
   lines.push("");
   lines.push("Fais le tour avant de décider :");
   if (isMcp) {

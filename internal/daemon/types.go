@@ -92,7 +92,14 @@ type Args struct {
 	// Companion lab 2.1 (1.24.1).
 	Files    []FileArg `json:"files,omitempty"`    // labdata.create/update : parts fichier (multipart)
 	Filename string    `json:"filename,omitempty"` // labdata.file : nom du fichier servi
-	Out      string    `json:"out,omitempty"`      // labdata.file : chemin local de sauvegarde (optionnel)
+	Out      string    `json:"out,omitempty"`      // labdata.file / lab.file-read : chemin local de sauvegarde (optionnel)
+	// Surface FICHIER du companion lab (1.24.3). Path porte le chemin relatif servi ; Local la source
+	// locale d'une publication (SituLab lit les octets, jamais l'agent) ; Slug l'identifiant projet.
+	From        string `json:"from,omitempty"`          // lab.file-move : chemin source
+	To          string `json:"to,omitempty"`            // lab.file-move : chemin cible
+	IfMatch     string `json:"if_match,omitempty"`      // lab.file-write/move : ETag attendu (anti-écrasement, 412 sinon)
+	IfNoneMatch string `json:"if_none_match,omitempty"` // lab.manifest/file-read : ETag connu (304 = inchangé, cache)
+	Hash        bool   `json:"hash,omitempty"`          // lab.manifest : demander les empreintes sha256
 }
 
 // FileArg : une part fichier d'un upload labdata (champ du modèle → chemin LOCAL lu par SituLab). Le contenu

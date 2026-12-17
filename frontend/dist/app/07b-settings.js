@@ -143,7 +143,7 @@ async function renderSettings() {
         <label class="cfgbk-cat"><input type="checkbox" data-cat="settings" checked /><span class="cfgbk-cat-ic">${ico("gear", 16)}</span><span class="cfgbk-cat-t">Paramètres</span></label>
         <label class="cfgbk-cat"><input type="checkbox" data-cat="repos" checked /><span class="cfgbk-cat-ic">${ico("repo", 16)}</span><span class="cfgbk-cat-t">Dépôts &amp; classement</span></label>
         <label class="cfgbk-cat"><input type="checkbox" data-cat="git" checked /><span class="cfgbk-cat-ic">${ico("branch", 16)}</span><span class="cfgbk-cat-t">Accès git</span></label>
-        <label class="cfgbk-cat"><input type="checkbox" data-cat="cloud" checked /><span class="cfgbk-cat-ic">${ico("cloud", 16)}</span><span class="cfgbk-cat-t">Accès cloud</span></label>
+        <label class="cfgbk-cat"><input type="checkbox" data-cat="cloud" checked /><span class="cfgbk-cat-ic">${ico("cloud", 16)}</span><span class="cfgbk-cat-t">Accès cloud &amp; WebDAV</span></label>
       </div>
       <label for="cfgbk-pin" class="set-field-lbl" style="display:block;margin-top:10px;font-weight:600">PIN de cette sauvegarde</label>
       <div class="set-row-c" style="justify-content:flex-start;gap:10px;margin-top:6px">
@@ -654,6 +654,11 @@ async function runUpdateCheck() {
   try { info = await App().CheckUpdate(); }
   catch (e) { info = { error: cleanErr(e) }; }
   if (btn) { btn.disabled = false; btn.textContent = "Vérifier les mises à jour"; }
+  // Partage le verdict avec le pied de menu (et la mini-fenêtre) : un contrôle manuel ici allume
+  // aussitôt le marqueur « MAJ » ailleurs, sans attendre la prochaine sonde de fond (1.24.3).
+  if (info && !info.error) {
+    try { state.updateInfo = info; state._updProbedAt = Date.now(); if (typeof applyVersionBadge === "function") applyVersionBadge(); } catch (_) {}
+  }
   if (!info || info.error) {
     renderVerStatus("err", `<span class="vs-ic">${ico("warning", 15)}</span> Vérification impossible : ${esc((info && info.error) || "erreur inconnue")}. <button class="lnk" id="vs-web">Voir la page des versions</button>`);
     if (el("vs-web")) el("vs-web").onclick = () => safeOpenURL("https://github.com/Apcom-Solutions-SA/situlab/releases/latest");

@@ -33,6 +33,17 @@ type BackupPlan struct {
 	EveryMin int  `json:"every_min,omitempty"`
 }
 
+// SettingsBackupCfg : réglage de la sauvegarde CHIFFRÉE des réglages vers lab.apcom (1.24.3). Enabled +
+// Conn (connexion WebDAV lab de destination). LastHash = empreinte du CLAIR poussé pour la dernière fois
+// (sauter si rien n'a changé). LastID/LastRun = traces non sensibles du dernier push réussi. Aucun secret.
+type SettingsBackupCfg struct {
+	Enabled  bool   `json:"enabled,omitempty"`
+	Conn     string `json:"conn,omitempty"`      // nom de la connexion WebDAV lab
+	LastRun  string `json:"last_run,omitempty"`  // RFC3339 du dernier push réussi
+	LastHash string `json:"last_hash,omitempty"` // sha256 du clair (config + trousseau) poussé
+	LastID   string `json:"last_id,omitempty"`   // identifiant lab du dernier backup (info)
+}
+
 // BackupRun : une entrée du JOURNAL de sauvegarde (v1.14). Non sensible.
 type BackupRun struct {
 	Plan    string `json:"plan"`

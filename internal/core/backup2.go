@@ -69,6 +69,10 @@ func (s *Service) SaveBackupPlan(oldName string, in config.BackupPlan) error {
 	if in.Routine == "" {
 		in.Routine = "manual"
 	}
+	// Cadence FORCÉE (1.24.3) : plus d'options de fréquence. Tout plan tourne en arrière-plan toutes les
+	// 30 min (l'ordonnanceur l'applique de toute façon à tous les plans) — on rend l'état persistant fidèle.
+	in.Auto = true
+	in.EveryMin = 30
 	if in.Type == "targeted" {
 		clean := in.Repos[:0]
 		for _, p := range in.Repos {

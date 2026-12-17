@@ -213,6 +213,13 @@ func labdataBuildMultipart(data string, files []LabdataFileArg) (body []byte, co
 // {message:…} et la forme {data:{champ:{message}}}.
 func labdataErrBody(resp *http.Response) (message, target string, fields map[string]string) {
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return parseLabErrBody(raw)
+}
+
+// parseLabErrBody interprète un corps d'erreur lab DÉJÀ LU (enveloppe 2.1 {error:{…}}, repli plat
+// {message:…}, {data:{champ:{message}}}, ou forme héritée {error:"texte"}). Partagé par la surface DONNÉES
+// (labdataErrBody, qui lit depuis resp.Body) et la surface FICHIER (qui a déjà les octets en main).
+func parseLabErrBody(raw []byte) (message, target string, fields map[string]string) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return "", "", nil
 	}

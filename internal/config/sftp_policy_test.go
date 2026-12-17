@@ -8,12 +8,16 @@ import (
 	"testing"
 )
 
-// TestSFTPPINPolicyDefaults : sans politique, dépôt ET suppression exigent le PIN (comportement
-// historique, aucun relâchement silencieux). Une politique explicite prend le pas.
+// TestSFTPPINPolicyDefaults : sans politique, publication / réorganisation / suppression exigent le PIN
+// (aucun relâchement silencieux) MAIS la lecture est « sans PIN » par défaut (autonomie du manifeste).
+// Une politique explicite prend le pas.
 func TestSFTPPINPolicyDefaults(t *testing.T) {
 	sc := SFTPConn{Name: "lab"}
-	if !sc.RequiresPINSFTP(SFTPWrite) || !sc.RequiresPINSFTP(SFTPDelete) {
-		t.Fatal("défaut : dépôt et suppression doivent exiger le PIN")
+	if !sc.RequiresPINSFTP(SFTPWrite) || !sc.RequiresPINSFTP(SFTPMove) || !sc.RequiresPINSFTP(SFTPDelete) {
+		t.Fatal("défaut : publication, réorganisation et suppression doivent exiger le PIN")
+	}
+	if sc.LevelFor(SFTPRead) != SFTPLevelNone || sc.RequiresPINSFTP(SFTPRead) {
+		t.Fatal("défaut : la lecture est sans PIN")
 	}
 	if sc.ForbidsSFTP(SFTPWrite) {
 		t.Fatal("défaut : rien n'est interdit")
@@ -43,7 +47,7 @@ func TestSFTPPINPolicyDefaults(t *testing.T) {
 func TestSetSFTPPINPolicy(t *testing.T) {
 	c := &Config{SFTPConns: []SFTPConn{{Name: "lab", Host: "https://lab/dav/", User: "u"}}}
 
-	if !c.SetSFTPPINPolicy("lab", SFTPLevelNone, SFTPLevelInherit) {
+	if !c.SetSFTPPINPolicy("lab", SFTPLevelInherit, SFTPLevelNone, SFTPLevelInherit, SFTPLevelInherit) {
 		t.Fatal("setter doit réussir")
 	}
 	sc := c.FindSFTP("lab")
@@ -57,20 +61,32 @@ func TestSetSFTPPINPolicy(t *testing.T) {
 		t.Fatal("suppression devrait retomber sur le défaut PIN")
 	}
 
-	// Les deux à « inherit » → politique effacée (nil).
-	if !c.SetSFTPPINPolicy("lab", SFTPLevelInherit, SFTPLevelInherit) {
+	// Lecture interdite + réorganisation sous PIN : chaque classe est indépendante.
+	if !c.SetSFTPPINPolicy("lab", SFTPLevelForbid, SFTPLevelInherit, SFTPLevelPIN, SFTPLevelInherit) {
+		t.Fatal("setter (read/move) doit réussir")
+	}
+	sc = c.FindSFTP("lab")
+	if !sc.ForbidsSFTP(SFTPRead) {
+		t.Fatal("lecture en « forbid » doit être interdite")
+	}
+	if !sc.RequiresPINSFTP(SFTPMove) {
+		t.Fatal("réorganisation en « pin » doit exiger le PIN")
+	}
+
+	// Les quatre à « inherit » → politique effacée (nil).
+	if !c.SetSFTPPINPolicy("lab", SFTPLevelInherit, SFTPLevelInherit, SFTPLevelInherit, SFTPLevelInherit) {
 		t.Fatal("setter (reset) doit réussir")
 	}
 	if c.FindSFTP("lab").PINPolicy != nil {
 		t.Fatal("politique devrait être effacée (nil)")
 	}
 
-	if c.SetSFTPPINPolicy("absente", SFTPLevelPIN, SFTPLevelPIN) {
+	if c.SetSFTPPINPolicy("absente", SFTPLevelPIN, SFTPLevelPIN, SFTPLevelPIN, SFTPLevelPIN) {
 		t.Fatal("connexion inconnue → false")
 	}
 
 	// Niveau inconnu normalisé en « inherit » → retombe sur le défaut.
-	if !c.SetSFTPPINPolicy("lab", SFTPOpLevel("bizarre"), SFTPLevelNone) {
+	if !c.SetSFTPPINPolicy("lab", SFTPLevelInherit, SFTPOpLevel("bizarre"), SFTPLevelInherit, SFTPLevelNone) {
 		t.Fatal("setter doit réussir")
 	}
 	if lv := c.FindSFTP("lab").LevelFor(SFTPWrite); lv != SFTPLevelPIN {

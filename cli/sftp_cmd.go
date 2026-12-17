@@ -442,8 +442,169 @@ func cmdSFTP() *cobra.Command {
 	}
 	versions.Flags().StringVar(&vxConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
 
+	// --- Surface FICHIER du companion lab (1.24.3) : manifest / cat / put-file / mv / rm ---
+	// Lectures (manifest, cat) : classe Lecture de la connexion (sans PIN par défaut). Écritures
+	// (put-file, mv, rm) : classes Publication / Réorganisation / Suppression (PIN par défaut).
+	fileCmds := newSFTPFileCmds()
+
 	c.AddCommand(add, list, mapping, links, remove, def, ls, plan, deposit, version, versions, diffusionCmd())
+	c.AddCommand(fileCmds...)
 	return c
+}
+
+// newSFTPFileCmds construit les sous-commandes de la surface fichier. « manifest » plutôt que « ls » : le
+// listage SFTP brut (sftp ls) existe déjà et interroge le serveur par le protocole SFTP ; ici c'est la
+// surface HTTP médiée du companion lab (empreintes, ETag), transport et sémantique distincts.
+func newSFTPFileCmds() []*cobra.Command {
+	var mfConn, mfPath, mfINM string
+	var mfHash bool
+	manifest := &cobra.Command{
+		Use:   "manifest <slug>",
+		Short: "Manifeste d'un dossier servi (fichiers, tailles, empreintes, ETag) — lecture, sans PIN par défaut",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			m, err := svc.LabManifest(mfConn, args[0], mfPath, mfHash, mfINM)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, m, func() {
+				w := cmd.OutOrStdout()
+				if m.NotModified {
+					fmt.Fprintf(w, "Inchangé (304) — ETag %s\n", orDash(m.ETag))
+					return
+				}
+				root := m.Path
+				if root == "" {
+					root = "(racine)"
+				}
+				fmt.Fprintf(w, "Projet « %s » — %s — %d fichier(s), %d octets  [ETag %s]\n", m.Slug, root, m.Count, m.TotalBytes, orDash(m.ETag))
+				for _, e := range m.Entries {
+					h := ""
+					if e.SHA256 != "" {
+						h = "  sha256:" + e.SHA256[:min(12, len(e.SHA256))]
+					}
+					fmt.Fprintf(w, "  %10d  %-22s %s%s\n", e.Size, orDash(e.ETag), e.Path, h)
+				}
+				if m.Truncated {
+					fmt.Fprintln(w, "  … (liste tronquée côté lab)")
+				}
+			})
+		},
+	}
+	manifest.Flags().StringVar(&mfConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+	manifest.Flags().StringVar(&mfPath, "path", "", "sous-dossier à inventorier (défaut : racine du projet)")
+	manifest.Flags().BoolVar(&mfHash, "hash", false, "demander les empreintes sha256 (plus coûteux côté lab)")
+	manifest.Flags().StringVar(&mfINM, "if-none-match", "", "ETag déjà connu : 304 « inchangé » si rien n'a bougé (économie de cache)")
+
+	var catConn, catOut, catINM string
+	cat := &cobra.Command{
+		Use:   "cat <slug> <chemin>",
+		Short: "Lit un fichier servi (texte en sortie ; --out pour écrire sur disque) — lecture",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			f, err := svc.LabFileRead(catConn, args[0], args[1], catINM, catOut)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, f, func() {
+				w := cmd.OutOrStdout()
+				if f.NotModified {
+					fmt.Fprintf(w, "Inchangé (304) — ETag %s\n", orDash(f.ETag))
+					return
+				}
+				if f.SavedTo != "" {
+					fmt.Fprintf(w, "Écrit : %s (%d octets, ETag %s)\n", f.SavedTo, f.Size, orDash(f.ETag))
+					return
+				}
+				fmt.Fprint(w, f.Content)
+				if !strings.HasSuffix(f.Content, "\n") {
+					fmt.Fprintln(w)
+				}
+			})
+		},
+	}
+	cat.Flags().StringVar(&catConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+	cat.Flags().StringVar(&catOut, "out", "", "écrire les octets dans ce fichier local (sûr pour le binaire) au lieu d'afficher le texte")
+	cat.Flags().StringVar(&catINM, "if-none-match", "", "ETag déjà connu : 304 « inchangé » si rien n'a bougé")
+
+	var pfConn, pfFile, pfIfMatch, pfOnExist string
+	putFile := &cobra.Command{
+		Use:   "put-file <slug> <chemin-distant>",
+		Short: "Publie un fichier LOCAL vers un chemin servi (PIN requis). --file obligatoire. .versions/ refusé.",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if strings.TrimSpace(pfFile) == "" {
+				return fmt.Errorf("source requise : --file <fichier local>")
+			}
+			res, err := svc.LabFilePut(pfConn, args[0], args[1], pfFile, pfIfMatch, pfOnExist)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, res, func() {
+				w := cmd.OutOrStdout()
+				if res.Skipped {
+					fmt.Fprintf(w, "Ignoré (cible existante conservée) : %s\n", res.Path)
+					return
+				}
+				verb := "Mis à jour"
+				if res.Created {
+					verb = "Créé"
+				}
+				fmt.Fprintf(w, "%s : %s (%d octets, ETag %s)\n", verb, res.Path, res.Size, orDash(res.ETag))
+			})
+		},
+	}
+	putFile.Flags().StringVar(&pfConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+	putFile.Flags().StringVar(&pfFile, "file", "", "fichier LOCAL à publier (lu par SituLab ; jamais remis à l'agent)")
+	putFile.Flags().StringVar(&pfIfMatch, "if-match", "", "ETag attendu de la cible : refuse (412) si elle a bougé entre-temps")
+	putFile.Flags().StringVar(&pfOnExist, "on-exist", "", "cible existante : overwrite | skip | fail (défaut : serveur)")
+
+	var mvConn, mvIfMatch, mvOnExist string
+	mv := &cobra.Command{
+		Use:   "mv <slug> <source> <cible>",
+		Short: "Déplace ou renomme un fichier ou dossier servi (PIN requis). .versions/ refusé.",
+		Args:  cobra.ExactArgs(3),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			res, err := svc.LabFileMove(mvConn, args[0], args[1], args[2], mvIfMatch, mvOnExist)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, res, func() {
+				w := cmd.OutOrStdout()
+				if res.Skipped {
+					fmt.Fprintf(w, "Ignoré (cible existante conservée) : %s\n", res.To)
+					return
+				}
+				over := ""
+				if res.Overwritten {
+					over = " (cible écrasée)"
+				}
+				fmt.Fprintf(w, "Déplacé : %s → %s%s\n", res.From, res.To, over)
+			})
+		},
+	}
+	mv.Flags().StringVar(&mvConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+	mv.Flags().StringVar(&mvIfMatch, "if-match", "", "ETag attendu de la source : refuse (412) si elle a bougé entre-temps")
+	mv.Flags().StringVar(&mvOnExist, "on-exist", "", "cible existante : overwrite | skip | fail (défaut : serveur)")
+
+	var rmConn string
+	rm := &cobra.Command{
+		Use:   "rm <slug> <chemin>",
+		Short: "Supprime un fichier ou dossier servi (PIN requis ; réservé au propriétaire du dépôt côté lab). .versions/ refusé.",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			res, err := svc.LabFileDelete(rmConn, args[0], args[1])
+			if err != nil {
+				return err
+			}
+			return emit(cmd, res, func() {
+				fmt.Fprintf(cmd.OutOrStdout(), "Supprimé : %s\n", res.Path)
+			})
+		},
+	}
+	rm.Flags().StringVar(&rmConn, "conn", "", "dépôt WebDAV (défaut : le dépôt par défaut)")
+
+	return []*cobra.Command{manifest, cat, putFile, mv, rm}
 }
 
 // diffusionCmd : diffusion d'une maquette vers un domaine externe (contrat lab.apcom 1.2.1, 1.22.19). lab

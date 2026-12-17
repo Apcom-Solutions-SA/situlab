@@ -78,6 +78,11 @@ type Config struct {
 	// Clouds de fichiers souverains (CORPUS) et plans de sauvegarde git→cloud (v1.10).
 	FileClouds []FileCloud  `json:"file_clouds,omitempty"`
 	Backups    []BackupPlan `json:"backups,omitempty"`
+	// Sauvegarde CHIFFRÉE des réglages vers lab.apcom (1.24.3, lab ≥ 2.2.0). Seconde destination (en plus
+	// des .slbak locaux) : SituLab pousse une copie chiffrée de l'environnement complet vers lab, scellée
+	// sous le secret du jeton WebDAV (reconstructible sur un poste neuf). Opération CŒUR, invisible à
+	// l'agent. nil = jamais configurée.
+	SettingsBackup *SettingsBackupCfg `json:"settings_backup,omitempty"`
 	// Dépôts SFTP (v1.22) : serveurs de PUBLICATION de fichiers (maquettes HTML autonomes, fichiers
 	// d'un spoke). Aucun secret : le mot de passe / la clé privée vit, chiffré, au trousseau.
 	SFTPConns  []SFTPConn  `json:"sftp_conns,omitempty"`

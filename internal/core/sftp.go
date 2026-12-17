@@ -621,6 +621,26 @@ func (s *Service) authorizeSFTPAction(name string, action config.SFTPAction, pin
 	}
 }
 
+// authorizeSFTPRead autorise une LECTURE WebDAV (GET fichier / manifeste, etc.) selon la classe Lecture
+// de la connexion (1.24.3). « interdit » → refus avant tout (fail-closed, mure la classe côté agent) ;
+// « PIN » → exige le PIN (l'utilisateur a durci la lecture) ; « sans PIN » (défaut) → la session
+// déverrouillée suffit. Contrairement à authorizeSFTPAction, une lecture reste permise en mode LECTURE
+// SEULE (lire ne mute rien).
+func (s *Service) authorizeSFTPRead(name, pin string) error {
+	sc, err := s.sftpConnByName(name)
+	if err != nil {
+		return err
+	}
+	switch sc.LevelFor(config.SFTPRead) {
+	case config.SFTPLevelForbid:
+		return errors.New("lecture interdite par la politique de cette connexion WebDAV")
+	case config.SFTPLevelPIN:
+		return s.gatePIN(pin)
+	default: // none / inherit→none
+		return nil
+	}
+}
+
 // SFTPActionLevel renvoie le niveau de politique PIN d'une action WebDAV (dépôt/suppression) pour une
 // connexion. Le démon s'en sert pour décider : exiger le PIN, l'accorder en autonomie (« none »), ou
 // refuser avant toute fenêtre (« forbid »). Erreur si la connexion n'existe pas.
@@ -918,9 +938,10 @@ func (s *Service) SetSFTPGitLink(name, gitURL, gitRef string) error {
 	return nil
 }
 
-// SetSFTPPINPolicy fixe la politique PIN d'une connexion WebDAV (niveaux dépôt/suppression ; vide =
-// défaut). FENÊTRE UNIQUEMENT (l'humain décide) : re-signe la politique (fermeture P3).
-func (s *Service) SetSFTPPINPolicy(name string, write, del config.SFTPOpLevel) error {
+// SetSFTPPINPolicy fixe la politique PIN d'une connexion WebDAV par CLASSE (lecture / publication /
+// réorganisation / suppression ; vide = défaut). FENÊTRE UNIQUEMENT (l'humain décide) : re-signe la
+// politique (fermeture P3).
+func (s *Service) SetSFTPPINPolicy(name string, read, write, move, del config.SFTPOpLevel) error {
 	if err := s.assertWritable(); err != nil {
 		return err
 	}
@@ -930,7 +951,7 @@ func (s *Service) SetSFTPPINPolicy(name string, write, del config.SFTPOpLevel) e
 	if err != nil {
 		return err
 	}
-	if !cfg.SetSFTPPINPolicy(name, write, del) {
+	if !cfg.SetSFTPPINPolicy(name, read, write, move, del) {
 		return ErrNoSFTP
 	}
 	s.resignPolicy(cfg)

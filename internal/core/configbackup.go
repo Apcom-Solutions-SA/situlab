@@ -74,6 +74,11 @@ func buildConfigSubset(cur *config.Config, cats []string) (*config.Config, map[s
 			out.PromptOverrides = cur.PromptOverrides
 			out.HiddenPrompts = cur.HiddenPrompts
 			out.UserPrompts = cur.UserPrompts
+			// Réglages du poste à reconstruire aussi (1.24.3) : verbosité du journal, agents à purger à la
+			// fermeture, préférences de l'utilitaire résident (autostart, tiroir…).
+			out.JournalLevel = cur.JournalLevel
+			out.ClosePurgeAgents = cur.ClosePurgeAgents
+			out.Tray = cur.Tray
 		case CatRepos:
 			out.Projects = cur.Projects
 			out.LocalRepos = cur.LocalRepos
@@ -95,6 +100,14 @@ func buildConfigSubset(cur *config.Config, cats []string) (*config.Config, map[s
 			for _, fc := range cur.FileClouds {
 				keep["filecloud/"+fc.Name] = true
 			}
+			// Connexions WebDAV/SFTP (1.24.3) : même catégorie « connexions de fichiers ». Leurs secrets
+			// (mot de passe / clé privée + passphrase) vivent au trousseau sous l'ID sftp/<nom> — on les
+			// inclut pour que l'environnement se reconstruise VRAIMENT (jetons WebDAV + politiques PIN par
+			// connexion, qui vivent dans la SFTPConn elle-même).
+			out.SFTPConns = cur.SFTPConns
+			for _, sc := range cur.SFTPConns {
+				keep[sftpKeyID(sc.Name)] = true
+			}
 		}
 	}
 	return out, keep
@@ -114,6 +127,9 @@ func applyConfigSubset(cur, imp *config.Config, cats []string) {
 			cur.PromptOverrides = imp.PromptOverrides
 			cur.HiddenPrompts = imp.HiddenPrompts
 			cur.UserPrompts = imp.UserPrompts
+			cur.JournalLevel = imp.JournalLevel
+			cur.ClosePurgeAgents = imp.ClosePurgeAgents
+			cur.Tray = imp.Tray
 		case CatRepos:
 			cur.Projects = imp.Projects
 			cur.LocalRepos = imp.LocalRepos
@@ -129,6 +145,12 @@ func applyConfigSubset(cur, imp *config.Config, cats []string) {
 			cur.FileClouds = imp.FileClouds
 			cur.Backups = imp.Backups
 			cur.BackupRuns = imp.BackupRuns
+			// SFTPConns n'étaient pas exportées avant 1.24.3 : un ANCIEN .slbak en porte zéro. On ne remplace
+			// donc QUE si la sauvegarde en contient — sinon restaurer une vieille sauvegarde EFFACERAIT les
+			// connexions WebDAV actuelles (et leurs secrets au trousseau non fusionnés). Garde-fou anti-perte.
+			if len(imp.SFTPConns) > 0 {
+				cur.SFTPConns = imp.SFTPConns
+			}
 		}
 	}
 }

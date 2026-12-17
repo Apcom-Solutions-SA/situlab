@@ -1274,7 +1274,8 @@ function applyOrganizeBtn(n) {
     btn.innerHTML = `⚠ ${n} dépôt${n > 1 ? "s" : ""} à appairer`;
     btn.classList.add("btn-alarm");
   } else {
-    btn.textContent = "Organiser mes dépôts";
+    // innerHTML (pas textContent) pour conserver le picto « grid » du bouton primaire.
+    btn.innerHTML = `${ico("grid", 14)} Organiser mes dépôts`;
     btn.classList.remove("btn-alarm");
   }
 }
@@ -1335,10 +1336,9 @@ async function renderProjects(live) {
   if (!live) {
     el("view").innerHTML = pageHero("accent", NAV_ICO.git, "Dépôts git",
       "Vos dépôts par projet, et leur état entre poste, atelier et vitrine.",
-      `<button class="btn btn-ghost btn-sm" id="proj-scan">${ico("search", 14)} Scanner un dossier</button><button class="btn btn-ghost btn-sm" id="proj-tags">${ico("tag", 14)} Gérer les tags</button><button class="btn btn-ghost btn-sm" id="proj-organize">${ico("puzzle", 14)} Organiser mes dépôts</button><button class="btn btn-primary btn-sm" id="proj-add">⇄ Appairer les dépôts</button>`) +
+      `<button class="btn btn-ghost btn-sm" id="proj-scan">${ico("search", 14)} Scanner un dossier</button><button class="btn btn-ghost btn-sm" id="proj-tags">${ico("tag", 14)} Gérer les tags</button><button class="btn btn-primary btn-sm" id="proj-organize">${ico("grid", 14)} Organiser mes dépôts</button>`) +
     `<div id="proj-filters"></div>
     <div id="proj-home"><div class="skeleton"></div><div class="skeleton" style="margin-top:10px"></div></div>`;
-    el("proj-add").onclick = addProjectModal;
     el("proj-organize").onclick = () => navTo("organize");
     el("proj-tags").onclick = () => tagManagerModal();
     el("proj-scan").onclick = scanFolderModal;
@@ -1355,7 +1355,7 @@ async function renderProjects(live) {
       <div class="pe-ico">⇄</div>
       <div class="pe-title">Appairez vos premiers dépôts</div>
       <p class="pe-txt">Un projet relie un dépôt <b>atelier</b> à sa <b>vitrine</b>, et montre en une vue l'état entre <b>poste</b>, <b>atelier</b> et <b>prod</b>.</p>
-      <div class="pe-act"><button class="btn btn-primary" id="proj-organize2">${ico("puzzle", 14)} Organiser mes dépôts</button><button class="btn btn-ghost" id="proj-add2">⇄ Appairer à la main</button></div>
+      <div class="pe-act"><button class="btn btn-primary" id="proj-organize2">${ico("grid", 14)} Organiser mes dépôts</button><button class="btn btn-ghost" id="proj-add2">⇄ Appairer à la main</button></div>
       <p class="pe-txt muted" style="margin-top:4px">« Organiser » liste vos dépôts locaux, ateliers et vitrines et vous propose les appariements tout faits.</p>
     </div>`;
     if (el("proj-add2")) el("proj-add2").onclick = addProjectModal;

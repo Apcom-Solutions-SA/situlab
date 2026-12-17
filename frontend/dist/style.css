@@ -2218,6 +2218,15 @@ ul.cmts code { color: var(--accent); margin-right: 6px; font-family: var(--font-
 .bk-dyn { color: var(--backup); font-weight: 700; }
 .bk-meta { font-size: var(--fs-xs); color: var(--text-faint); }
 .bk-act { display: flex; gap: 8px; flex: 0 0 auto; flex-wrap: wrap; }
+/* Sauvegarde des paramètres + split du centre BACKUP (1.24.3) */
+.bk-section-title { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: var(--fs-sm); color: var(--text-soft); text-transform: uppercase; letter-spacing: .04em; margin: 18px 2px 10px; }
+.bk-settings-card { border-color: var(--accent-border, var(--border)); background: var(--bg-raised); }
+.bk-auto-chip { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); color: var(--text-faint); padding: 3px 8px; border: 1px solid var(--border); border-radius: var(--r-sm); white-space: nowrap; }
+.inp-sm { padding: 2px 6px; font-size: var(--fs-sm); height: auto; width: auto; display: inline-block; }
+.sbr-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; text-align: left; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-surface); cursor: pointer; margin-bottom: 6px; }
+.sbr-row:hover { background: var(--bg-raised); border-color: var(--accent-border, var(--border)); }
+.sbr-name { font-weight: 600; font-size: var(--fs-sm); display: flex; align-items: center; gap: 6px; }
+.sbr-meta { font-size: var(--fs-xs); color: var(--text-faint); }
 .bk-journal-h { font-weight: 700; font-size: var(--fs-md); margin: 20px 0 8px; }
 .bk-runs { display: flex; flex-direction: column; gap: 4px; }
 .bk-run { display: grid; grid-template-columns: 20px 1fr auto; align-items: baseline; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); font-size: var(--fs-sm); }
@@ -3245,7 +3254,9 @@ body.mini-hello .hello-mode .hm-txt small { font-size: 10.5px; }
    (margin-top:auto pousse le footer au fond, quelle que soit la hauteur du contenu). */
 .mini-foot2 { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border);
   display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.mini-ver { font-size: 10.5px; color: var(--text-faint); letter-spacing: .2px; }
+.mini-ver { font-size: 10.5px; color: var(--text-faint); letter-spacing: .2px; background: none; border: 0; padding: 2px 4px; margin: -2px -4px; border-radius: var(--r-sm); cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; transition: background var(--t-fast), color var(--t-fast); }
+.mini-ver:hover { background: var(--bg-raised); color: var(--text); }
+.mini-ver.version-upd { color: var(--text-soft); font-weight: 600; }
 .mini-status { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; }
 .mini-status svg { width: 12px; height: 12px; }
 .mini-status.ok { color: var(--ok); }

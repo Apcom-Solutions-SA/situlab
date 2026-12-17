@@ -154,7 +154,7 @@ async function renderSetup() {
   const pairBody = pending > 0
     ? `<button class="hpill orange" id="su-pair" title="Appairer vos dépôts (local ↔ atelier ↔ vitrine)"><span class="hp-dot"></span>⚠ ${pending} à appairer</button>`
     : `<button class="btn btn-primary btn-sm" id="su-create">${ico("plus", 14)} Créer un dépôt</button>
-       <button class="btn btn-ghost btn-sm" data-go="organize">${ico("puzzle", 14)} Organiser mes dépôts</button>`;
+       <button class="btn btn-ghost btn-sm" data-go="organize">${ico("grid", 14)} Organiser mes dépôts</button>`;
 
   // Hero adapté au moment (#27, 1.19) : REQUIS (orange), FACULTATIF ouvert (accent), TOUT À JOUR (vert).
   const todoReq = [s.s1, s.s2, s.s3].filter((x) => x === false).length;

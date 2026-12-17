@@ -3,7 +3,7 @@
 > Court par choix. **SituLab EST la carte** : interroge-le (`situlab map`, `--output json`,
 > `situlab <groupe> --help`) au lieu de deviner. Ce fichier cadre et oriente ; il ne recopie pas la
 > référence des commandes, qui vit dans `situlab --help`, toujours à jour. Lisible aussi dans l'app
-> (menu *Aide*). Binaire : `situlab` (Windows : `situlab.exe`). Version : **1.24.2**.
+> (menu *Aide*). Binaire : `situlab` (Windows : `situlab.exe`). Version : **1.24.3**.
 
 ## Si tu es l'agent IA, commence ici
 
@@ -143,6 +143,21 @@
   **toi (agent = clé d'équipe), tu dois fournir `owner` toi-même dans le `create`** si la collection l'exige
   (vois-le dans `capabilities`/agent.md). Mêmes gardes-fous : canal unique SituLab, clé au cœur, écritures sous
   politique PIN.
+- **Surface fichier du companion (2.1).** L'**arborescence SERVIE** d'un projet (la maquette publiée),
+  distincte des **données** (collections) : inspecter, publier, réorganiser, supprimer des fichiers, **à travers
+  SituLab** (même clé nominative, aucun nouveau secret). **Inventaire sans octets** : `situlab sftp manifest
+  <slug> [--path <sous-dossier>] [--hash] [--if-none-match <etag>]` (MCP `lab_manifest`) liste chemins/tailles/
+  **ETag** (et `sha256` si `--hash`) — compare l'état publié à l'attendu ; présente l'**ETag connu** pour un **304
+  « inchangé »** (vérifie la dérive en **autonomie, sans PIN par défaut**, c'est son intérêt). **Lecture** :
+  `sftp cat <slug> <chemin>` (texte en sortie ; `--out <local>` pour écrire un binaire sur disque ; `--if-none-match`
+  pour le cache ; MCP `lab_file_read`). **Publication** : `sftp put-file <slug> <chemin> --file <local>`
+  (SituLab lit le fichier **local**, jamais remis à toi ; `--if-match <etag>` refuse l'écrasement concurrent → **412** ;
+  `--on-exist overwrite|skip|fail` ; plafond **25 Mio** ; MCP `lab_file_write`). **Réorganisation** :
+  `sftp mv <slug> <source> <cible>` (MCP `lab_file_move`). **Suppression** : `sftp rm <slug> <chemin>` (MCP
+  `lab_file_delete`, réservée au **propriétaire du dépôt** côté lab → 403 sinon). `.versions/` est **refusé** en
+  écriture/réorganisation/suppression (réservé au flux de versions). **Politique PIN par CLASSE** du dépôt WebDAV :
+  **Lecture** (sans PIN par défaut), **Publication**, **Réorganisation**, **Suppression** (PIN par défaut) ; chaque
+  classe peut être **durcie (PIN)** ou **murée (Interdiction)** en fenêtre — l'humain reste l'autorité.
 - **local ↔ atelier ↔ vitrine.** Le clone **local** a pour `origin` l'**atelier** (lien **EXACT**, même
   URL). La **vitrine** (production) est un dépôt **séparé**, alimenté par **promotion** (version ou tag)
   sous PIN, **jamais** par un push direct. Le local ne « connaît » que son atelier.
