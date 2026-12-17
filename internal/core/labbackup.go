@@ -19,6 +19,7 @@
 package core
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -27,6 +28,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -51,13 +53,107 @@ type LabBackupPushResult struct {
 	Skipped   bool   `json:"skipped,omitempty"`
 }
 
-// LabBackupItem : une sauvegarde listée (métadonnées seules — aucun contenu).
+// labID : identifiant renvoyé par lab, accepté en NOMBRE ou en CHAÎNE (le contrat 2.2.0 renvoie un id
+// numérique) et toujours exposé en chaîne (chemin d'URL, stockage). Robuste au type JSON côté serveur.
+type labID string
+
+func (l *labID) UnmarshalJSON(b []byte) error {
+	b = bytes.TrimSpace(b)
+	if len(b) == 0 || string(b) == "null" {
+		*l = ""
+		return nil
+	}
+	if b[0] == '"' {
+		var s string
+		if err := json.Unmarshal(b, &s); err != nil {
+			return err
+		}
+		*l = labID(s)
+		return nil
+	}
+	var n json.Number
+	if err := json.Unmarshal(b, &n); err != nil {
+		return err
+	}
+	*l = labID(n.String())
+	return nil
+}
+
+func (l labID) String() string { return string(l) }
+
+// rawID / rawStr / rawInt : extraction TOLÉRANTE d'un champ depuis un objet JSON décodé, en essayant
+// plusieurs noms (le contrat lab peut nommer différemment) et plusieurs types (nombre ou chaîne).
+func rawID(m map[string]json.RawMessage, keys ...string) string {
+	for _, k := range keys {
+		if v, ok := m[k]; ok {
+			var l labID
+			if l.UnmarshalJSON(v) == nil && l != "" {
+				return l.String()
+			}
+		}
+	}
+	return ""
+}
+
+func rawStr(m map[string]json.RawMessage, keys ...string) string {
+	for _, k := range keys {
+		v, ok := m[k]
+		if !ok {
+			continue
+		}
+		var s string
+		if json.Unmarshal(v, &s) == nil && s != "" {
+			return s
+		}
+		var n json.Number
+		if json.Unmarshal(v, &n) == nil {
+			return n.String()
+		}
+	}
+	return ""
+}
+
+func rawInt(m map[string]json.RawMessage, keys ...string) int64 {
+	for _, k := range keys {
+		v, ok := m[k]
+		if !ok {
+			continue
+		}
+		var n int64
+		if json.Unmarshal(v, &n) == nil {
+			return n
+		}
+		var s string
+		if json.Unmarshal(v, &s) == nil {
+			if iv, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64); err == nil {
+				return iv
+			}
+		}
+	}
+	return 0
+}
+
+// LabBackupItem : une sauvegarde listée (métadonnées seules — aucun contenu). Les tags json servent au
+// RENDU vers la fenêtre ; le décodage DEPUIS lab passe par UnmarshalJSON (tolérant au contrat).
 type LabBackupItem struct {
 	ID        string `json:"id"`
 	Filename  string `json:"filename"`
 	Size      int64  `json:"size"`
 	SHA256    string `json:"sha256,omitempty"`
 	CreatedAt string `json:"created_at,omitempty"`
+}
+
+func (it *LabBackupItem) UnmarshalJSON(b []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	it.ID = rawID(raw, "id", "ID", "slot")
+	it.Filename = rawStr(raw, "name", "filename", "file", "label")
+	it.SHA256 = rawStr(raw, "sha256", "hash", "etag", "digest")
+	it.CreatedAt = rawStr(raw, "created_at", "created", "createdAt", "date", "time")
+	it.Size = rawInt(raw, "size", "bytes", "length")
+	return nil
 }
 
 // LabBackupIndex : liste des sauvegardes d'un membre (plus récente d'abord), avec la rétention lab.
@@ -189,19 +285,19 @@ func (s *Service) LabBackupPush(conn, name string, force bool) (*LabBackupPushRe
 	if status < 200 || status >= 300 {
 		return nil, labfileHTTPError(status, data)
 	}
-	var echo struct {
-		ID        string `json:"id"`
-		Filename  string `json:"filename"`
-		Size      int64  `json:"size"`
-		SHA256    string `json:"sha256"`
-		CreatedAt string `json:"created_at"`
-		Kept      int    `json:"kept"`
-		Purged    int    `json:"purged"`
-		Keep      int    `json:"keep"`
-	}
-	_ = json.Unmarshal(data, &echo)
+	// Écho de lab décodé TOLÉRAMMENT (mêmes règles que la liste : id nombre-ou-chaîne, noms alternatifs).
+	var raw map[string]json.RawMessage
+	_ = json.Unmarshal(data, &raw)
+	echoID := rawID(raw, "id", "ID", "slot")
+	echoFilename := rawStr(raw, "name", "filename", "file", "label")
+	echoSHA := rawStr(raw, "sha256", "hash", "etag", "digest")
+	echoCreated := rawStr(raw, "created_at", "created", "createdAt", "date", "time")
+	echoSize := rawInt(raw, "size", "bytes", "length")
+	echoKept := int(rawInt(raw, "kept", "count"))
+	echoPurged := int(rawInt(raw, "purged", "pruned"))
+	echoKeep := int(rawInt(raw, "keep", "retention", "max"))
 	local := sha256Hex(blob)
-	if echo.SHA256 != "" && !strings.EqualFold(echo.SHA256, local) {
+	if echoSHA != "" && !strings.EqualFold(echoSHA, local) {
 		return nil, errors.New("intégrité : l'empreinte renvoyée par lab ne correspond pas au blob envoyé")
 	}
 	// Traces non sensibles (dernier push) — on recharge pour ne pas écraser Enabled/Conn.
@@ -212,15 +308,15 @@ func (s *Service) LabBackupPush(conn, name string, force bool) (*LabBackupPushRe
 		}
 		c2.SettingsBackup.LastRun = time.Now().UTC().Format(time.RFC3339)
 		c2.SettingsBackup.LastHash = fp
-		c2.SettingsBackup.LastID = echo.ID
+		c2.SettingsBackup.LastID = echoID
 		if err := c2.Save(); err == nil {
 			s.publish(c2)
 		}
 	}
 	s.ioMu.Unlock()
 	return &LabBackupPushResult{
-		Conn: sc.Name, ID: echo.ID, Filename: echo.Filename, Size: echo.Size, SHA256: local,
-		CreatedAt: echo.CreatedAt, Kept: echo.Kept, Purged: echo.Purged, Keep: echo.Keep,
+		Conn: sc.Name, ID: echoID, Filename: echoFilename, Size: echoSize, SHA256: local,
+		CreatedAt: echoCreated, Kept: echoKept, Purged: echoPurged, Keep: echoKeep,
 	}, nil
 }
 
@@ -250,6 +346,28 @@ func (s *Service) LabBackupList(conn string) (*LabBackupIndex, error) {
 	return idx, nil
 }
 
+// labBackupAltID résout l'identifiant « de l'autre forme » d'une sauvegarde (id numérique ↔ nom) via la
+// liste, pour tolérer les deux conventions de clé possibles du contrat lab. Chaîne vide si rien ne colle.
+func (s *Service) labBackupAltID(base, user, pass, id string) string {
+	status, _, data, err := labfileDo(http.MethodGet, base, user, pass, "/api/espace/backup", nil, nil)
+	if err != nil || status < 200 || status >= 300 {
+		return ""
+	}
+	var idx LabBackupIndex
+	if json.Unmarshal(data, &idx) != nil {
+		return ""
+	}
+	for _, it := range idx.Backups {
+		if it.ID == id && it.Filename != "" {
+			return it.Filename
+		}
+		if it.Filename == id && it.ID != "" {
+			return it.ID
+		}
+	}
+	return ""
+}
+
 // LabBackupRestore télécharge UNE sauvegarde chiffrée, VÉRIFIE son intégrité (sha256/ETag) puis la
 // DÉCHIFFRE dans le cœur et l'applique (ImportConfig). La clé est dérivée du jeton WebDAV ; le clair ne
 // transite jamais par un chemin agent. Sur un poste configuré : session déverrouillée requise (fusion sous
@@ -269,6 +387,17 @@ func (s *Service) LabBackupRestore(conn, id string) (*LabBackupRestoreResult, er
 	status, hdr, data, err := labfileDo(http.MethodGet, base, user, pass, "/api/espace/backup/"+url.PathEscape(id), nil, nil)
 	if err != nil {
 		return nil, err
+	}
+	if status == http.StatusNotFound {
+		// Le contrat lab peut indexer une sauvegarde par id numérique OU par nom : si l'identifiant fourni
+		// ne résout pas, on cherche son équivalent dans la liste et on réessaie une fois.
+		if alt := s.labBackupAltID(base, user, pass, id); alt != "" && alt != id {
+			status, hdr, data, err = labfileDo(http.MethodGet, base, user, pass, "/api/espace/backup/"+url.PathEscape(alt), nil, nil)
+			if err != nil {
+				return nil, err
+			}
+			id = alt
+		}
 	}
 	if status < 200 || status >= 300 {
 		return nil, labfileHTTPError(status, data)

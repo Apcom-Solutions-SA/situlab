@@ -137,25 +137,6 @@ async function renderSettings() {
       <div class="set-row-c" style="justify-content:flex-start"><button class="btn btn-ghost btn-sm" id="lic-show">Texte de la licence</button><button class="btn btn-ghost btn-sm" id="notice-show">NOTICE</button></div>
     </section>
 
-    <section class="set-sec set-panel" data-panel="secu"><div class="set-sec-h">${ico("save", 15)} Sauvegarder ma configuration SituLab</div>
-      <p class="sub">Un fichier de sauvegarde chiffré (.slbak) pour migrer vers une autre de vos machines ou repartir d'une base saine. Chiffré par un PIN ; aucun mot de passe ni jeton n'y figure en clair.</p>
-      <div class="cfgbk-cats" id="cfgbk-cats">
-        <label class="cfgbk-cat"><input type="checkbox" data-cat="settings" checked /><span class="cfgbk-cat-ic">${ico("gear", 16)}</span><span class="cfgbk-cat-t">Paramètres</span></label>
-        <label class="cfgbk-cat"><input type="checkbox" data-cat="repos" checked /><span class="cfgbk-cat-ic">${ico("repo", 16)}</span><span class="cfgbk-cat-t">Dépôts &amp; classement</span></label>
-        <label class="cfgbk-cat"><input type="checkbox" data-cat="git" checked /><span class="cfgbk-cat-ic">${ico("branch", 16)}</span><span class="cfgbk-cat-t">Accès git</span></label>
-        <label class="cfgbk-cat"><input type="checkbox" data-cat="cloud" checked /><span class="cfgbk-cat-ic">${ico("cloud", 16)}</span><span class="cfgbk-cat-t">Accès cloud &amp; WebDAV</span></label>
-      </div>
-      <label for="cfgbk-pin" class="set-field-lbl" style="display:block;margin-top:10px;font-weight:600">PIN de cette sauvegarde</label>
-      <div class="set-row-c" style="justify-content:flex-start;gap:10px;margin-top:6px">
-        <input type="password" class="inp" id="cfgbk-pin" placeholder="6 chiffres" autocomplete="off" inputmode="numeric" maxlength="6" style="max-width:220px" />
-        <button class="btn btn-primary btn-sm" id="cfgbk-create">Créer une sauvegarde</button>
-        <button class="btn btn-ghost btn-sm" id="cfgbk-import">Importer un fichier…</button>
-      </div>
-      <p class="sub" style="margin-top:4px">6 chiffres, comme votre PIN SituLab. Il vous sera redemandé à la restauration (le PIN du SituLab de l'autre machine) et n'est jamais stocké.</p>
-      <div id="cfgbk-list" style="margin-top:10px"></div>
-      <div class="inline-error hidden" id="cfgbk-e"></div>
-    </section>
-
     <section class="set-sec danger-zone set-panel" data-panel="secu"><div class="dz-h">⚠ Zone sensible : purger mes données de ce poste</div>
       <p class="sub">Supprime définitivement, sur cette machine, <b>tout</b> ce que SituLab y garde : connexions git <b>et</b> cloud, trousseau chiffré par le PIN, réglages, et votre classement (KERNEL, spokes, tags, appairages, fichiers d'ouverture). Pour repartir à zéro ou céder le poste. <b>Irréversible.</b> Vos dépôts et fichiers sur le disque ne sont pas touchés.</p>
       <button class="btn btn-ghost btn-sm btn-danger" id="purge-data">Purger mes données…</button>
@@ -188,21 +169,8 @@ async function renderSettings() {
   renderJournalPanel();
   if (el("sc-add-cloud")) el("sc-add-cloud").onclick = () => addCloudModal(renderSettings);
   if (el("sc-add-sftp")) el("sc-add-sftp").onclick = () => addSFTPModal(renderSettings);
-  // Export / import de la configuration (P18).
-  if (el("cfgbk-create")) {
-    const cbErr = (e) => { if (isLocked(e)) return handleLock(); const er = el("cfgbk-e"); if (er) { er.textContent = cleanErr(e); er.classList.remove("hidden"); } };
-    const chosenCats = () => [...el("cfgbk-cats").querySelectorAll("input[data-cat]:checked")].map((c) => c.dataset.cat);
-    el("cfgbk-create").onclick = async () => {
-      const pin = el("cfgbk-pin").value.trim();
-      if (!/^\d{6}$/.test(pin)) { el("cfgbk-pin").focus(); return cbErr(new Error("Le PIN de sauvegarde doit comporter 6 chiffres (comme votre PIN SituLab)")); }
-      const cats = chosenCats();
-      if (!cats.length) return cbErr(new Error("Choisissez au moins une catégorie à sauvegarder"));
-      try { const name = await App().ExportConfig(pin, cats); el("cfgbk-pin").value = ""; toast("Sauvegarde créée : " + name, "ok"); renderConfigBackups(); }
-      catch (e) { cbErr(e); }
-    };
-    el("cfgbk-import").onclick = () => importConfigModal();
-    renderConfigBackups();
-  }
+  // La sauvegarde de configuration vit désormais UNIQUEMENT dans le module BACKUP (vers lab, chiffrée,
+  // auto 30 min). L'ancien export/import .slbak local a été retiré de Réglages (1.24.4).
   // Œil « afficher / masquer » sur le PIN de sauvegarde (et tout champ mot de passe de la page) —
   // saisir un PIN à l'aveugle dans un champ étroit est une cause fréquente d'erreur (#3, 1.19).
   if (typeof addRevealToggle === "function") addRevealToggle(el("view"));
@@ -574,65 +542,6 @@ function pinForgotModal() {
   el("modal-ok").textContent = "Choisir un nouveau PIN";
 }
 
-
-// --- Export / import de la configuration SituLab (P18, v1.18.2) ---------------------------------
-const CFGBK_CAT_LABEL = { settings: "Paramètres", repos: "Dépôts & classement", git: "Accès git", cloud: "Accès cloud" };
-
-async function renderConfigBackups() {
-  const box = el("cfgbk-list"); if (!box) return;
-  let list = [];
-  try { list = (await App().ListConfigBackups()) || []; } catch (e) { return; }
-  if (!list.length) { box.innerHTML = `<p class="muted">Aucune sauvegarde pour l'instant.</p>`; return; }
-  box.innerHTML = list.map((b) => `<div class="cfgbk-row"><span class="cfgbk-name">${esc(b.name)}</span><span class="muted">${esc((b.when || "").slice(0, 16).replace("T", " "))} · ${fmtBytes(b.size)}</span><span class="cfgbk-acts"><button class="lnk" data-imp="${esc(b.name)}">Importer</button><button class="lnk" data-dl="${esc(b.name)}">Télécharger</button><button class="icon-del" data-del="${esc(b.name)}" title="Supprimer">${ICO_TRASH}</button></span></div>`).join("");
-  box.querySelectorAll("[data-dl]").forEach((b) => b.onclick = () => App().SaveConfigBackupAs(b.dataset.dl).then((r) => toast("Sauvegarde exportée", "ok")).catch((e) => toast(cleanErr(e), "err")));
-  box.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => App().DeleteConfigBackup(b.dataset.del).then(renderConfigBackups).catch((e) => toast(cleanErr(e), "err")));
-  box.querySelectorAll("[data-imp]").forEach((b) => b.onclick = () => importFromListModal(b.dataset.imp));
-}
-
-// importFromListModal : restaurer une sauvegarde de la liste. Aperçu des catégories + avertissement
-// d'écrasement + PIN, puis progression et succès/échec (avec la raison).
-async function importFromListModal(name) {
-  let info = { categories: [], when: "" };
-  try { info = (await App().InspectConfigBackup(name)) || info; } catch (e) { return toast(cleanErr(e), "err"); }
-  const cats = (info.categories || []).map((c) => CFGBK_CAT_LABEL[c] || c).join(", ") || "—";
-  openModal(`Importer « ${esc(name)} »`, `<div class="field">
-    <p class="sub">Sera importé : <b>${esc(cats)}</b>.</p>
-    <div class="callout warn">Cela <b>écrasera</b> les réglages des catégories importées sur ce poste. Les dépôts et fichiers sur le disque ne sont pas touchés.</div>
-    <label>PIN de cette sauvegarde</label>
-    <input type="password" class="inp" id="cfgimp-pin" placeholder="PIN de la sauvegarde" autocomplete="off" inputmode="numeric" />
-    <div class="inline-error hidden" id="cfgimp-e"></div>
-    <div class="hidden" id="cfgimp-prog"><div class="skeleton"></div> Import en cours…</div>
-  </div>`, async () => {
-    const pin = el("cfgimp-pin").value.trim();
-    const er = el("cfgimp-e");
-    if (!pin) { el("cfgimp-pin").focus(); return; }
-    el("cfgimp-prog").classList.remove("hidden"); if (el("modal-ok")) el("modal-ok").disabled = true;
-    try { await App().ImportConfigFile(pin, name); closeModal(); toast("Configuration importée", "ok"); renderSettings(); }
-    catch (e) {
-      if (el("modal-ok")) el("modal-ok").disabled = false; el("cfgimp-prog").classList.add("hidden");
-      if (isLocked(e)) return handleLock();
-      if (er) { er.textContent = cleanErr(e); er.classList.remove("hidden"); }
-    }
-  });
-  if (el("modal-ok")) el("modal-ok").textContent = "Importer";
-}
-
-// importConfigModal : importer depuis un fichier .slbak externe (sélecteur de fichier + PIN).
-function importConfigModal() {
-  openModal("Importer une sauvegarde", `<div class="field">
-    <p class="sub">Choisissez un fichier <b>.slbak</b> et saisissez son PIN. Utile pour restaurer sur une nouvelle machine.</p>
-    <div class="callout warn">L'import <b>écrasera</b> les réglages des catégories contenues dans la sauvegarde.</div>
-    <label>PIN de la sauvegarde</label>
-    <input type="password" class="inp" id="cfgimp2-pin" placeholder="PIN de la sauvegarde" autocomplete="off" inputmode="numeric" />
-    <div class="inline-error hidden" id="cfgimp2-e"></div>
-  </div>`, async () => {
-    const pin = el("cfgimp2-pin").value.trim();
-    if (!pin) { el("cfgimp2-pin").focus(); return; }
-    try { await App().ImportConfigFromFile(pin); closeModal(); toast("Configuration importée", "ok"); renderSettings(); }
-    catch (e) { if (isLocked(e)) return handleLock(); const er = el("cfgimp2-e"); if (er) { er.textContent = cleanErr(e); er.classList.remove("hidden"); } }
-  });
-  if (el("modal-ok")) el("modal-ok").textContent = "Choisir un fichier et importer";
-}
 
 // --- Mise à jour (1.21.1, besoin #3) -------------------------------------------------------------
 // renderVerStatus : affiche le verdict de version dans la zone #ver-status (À propos). tone = état,

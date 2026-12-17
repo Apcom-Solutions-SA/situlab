@@ -2,6 +2,19 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.24.4] — 2026-12-17
+
+Correctif de la **récupération des réglages depuis lab** (révélé au premier aller-retour réel avec lab 2.2.0) et retrait de l'ancien export `.slbak` local de Réglages. Basé sur **1.24.3**. Aucune évolution côté sécurité du moteur (Go 1.27.5).
+
+### Corrigé
+
+- **Liste des sauvegardes de réglages illisible.** Lab 2.2.0 renvoie `backups[].id` en **nombre** ; SituLab l'attendait en chaîne → `cannot unmarshal number into …id of type string`, donc impossible de lister (et donc de récupérer). Le décodage de la réponse lab (liste **et** écho du push) devient **tolérant** : `id` en nombre ou en chaîne, et noms de champs alternatifs (`name`/`filename`, `created`/`created_at`, `hash`/`sha256`, `size`/`bytes`). La vérification d'intégrité sha256 du push, auparavant sautée quand l'écho ne se décodait pas, fonctionne de nouveau.
+- **Récupération tolérante à la clé.** La récupération tente la sauvegarde par son `id`, et si lab répond **404**, résout l'identifiant « de l'autre forme » (id ↔ nom) via la liste et réessaie une fois — robuste quelle que soit la convention de clé du contrat.
+
+### Retiré
+
+- **Ancien export/import `.slbak` de Réglages ▸ Compte & sécurité.** La sauvegarde de configuration vit désormais **uniquement** dans le module **BACKUP** (vers lab, chiffrée, automatique 30 min). Le moteur `.slbak` reste en interne (réutilisé par la sauvegarde lab) ; seule l'interface locale de fichier est retirée.
+
 ## [1.24.3] — 2026-12-17
 
 **Hub du cycle 1.24** — tout ce qui a été livré depuis la dernière version publique **1.22.22**, regroupé en une seule release (incréments 1.24.0 → 1.24.3, **sans date par incrément**). Fil conducteur : lab.apcom devient une **plateforme logicielle médiée** — un projet de type logiciel reçoit un **backend de données dédié** et une **surface fichier**, l'employé **cadre** puis **construit** son app auto-hébergée, et SituLab **sauvegarde ses réglages chiffrés** — le tout **à travers SituLab** : clé nominative jamais remise à l'agent, écritures sous **politique PIN**, création de schéma **réservée à l'humain**. Socle sécurité inchangé (**Go 1.27.5**).
