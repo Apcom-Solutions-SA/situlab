@@ -2,6 +2,19 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.24.5] — 2026-12-17
+
+Patch d'affichage, après confirmation en ligne que la récupération des réglages (1.24.4) fonctionne. Basé sur **1.24.4**. Aucune évolution côté sécurité du moteur (Go 1.27.5).
+
+### Corrigé
+
+- **Sauvegarde automatique affichée « manuelle ».** Le bandeau de progression (`bkTriggerLabel`) ne connaissait que `on_open` / `on_close` : toute autre valeur, **y compris `auto`**, retombait sur « manuelle ». Une sauvegarde déclenchée par la cadence 30 min s'annonçait donc « Sauvegarde manuelle en cours ». Le déclencheur `auto` affiche désormais **« automatique »** (commentaires backend alignés).
+- **Badge « plus récente » terne dans la récupération.** La liste de récupération des réglages utilisait la classe inexistante `pill ok` (rendue en gris neutre). Badge repris en **chip d'accent** (`pill latest`).
+
+### Modifié
+
+- **Style de la fenêtre « Récupérer les paramètres depuis lab ».** Chaque sauvegarde s'affiche en ligne soignée : **pastille d'icône** (bouclier) à gauche, nom + badge, méta (**horodatage** avec picto horloge · taille), et **affordance de téléchargement** révélée au survol. Cohérent avec la charte du produit.
+
 ## [1.24.4] — 2026-12-17
 
 Correctif de la **récupération des réglages depuis lab** (révélé au premier aller-retour réel avec lab 2.2.0) et retrait de l'ancien export `.slbak` local de Réglages. Basé sur **1.24.3**. Aucune évolution côté sécurité du moteur (Go 1.27.5).

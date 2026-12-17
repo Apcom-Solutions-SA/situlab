@@ -196,7 +196,7 @@ func (s *Service) resolveBackupTargets(plan config.BackupPlan) []backupTarget {
 	return ts
 }
 
-// RunBackupPlan exécute un plan v1.14. trigger ∈ {manual, on_open, on_close}. Renvoie un résumé.
+// RunBackupPlan exécute un plan v1.14. trigger ∈ {manual, auto, on_open, on_close}. Renvoie un résumé.
 func (s *Service) RunBackupPlan(name, trigger string) (string, error) {
 	s.mu.Lock()
 	s.lockedReload()
@@ -662,7 +662,7 @@ func (s *Service) backupDestHasContent(cl cloudFS, dest string) bool {
 type BackupProgress struct {
 	Active  bool   `json:"active"`  // true = une sauvegarde est en cours
 	Plan    string `json:"plan"`    // nom du plan
-	Trigger string `json:"trigger"` // manual | on_open | on_close
+	Trigger string `json:"trigger"` // manual | auto | on_open | on_close
 	Phase   string `json:"phase"`   // prepare | repo | done
 	Repo    string `json:"repo"`    // dépôt en cours (phase "repo")
 	Index   int    `json:"index"`   // dépôt courant (1-based)

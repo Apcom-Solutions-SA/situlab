@@ -139,8 +139,12 @@ async function settingsRestoreModal(conn) {
   const items = (idx && idx.backups) || [];
   if (!items.length) { el("sbr-list").innerHTML = `<div class="muted">Aucune sauvegarde de paramètres sur lab pour ce membre.</div>`; return; }
   el("sbr-list").innerHTML = items.map((b, i) => `<button class="sbr-row" data-id="${esc(b.id)}">
-    <span class="sbr-name">${esc(b.filename || b.id)}${i === 0 ? ' <span class="pill ok">plus récente</span>' : ""}</span>
-    <span class="sbr-meta">${esc(fmtWhen(b.created_at))} · ${fmtBytes ? fmtBytes(b.size) : b.size + " o"}</span></button>`).join("");
+    <span class="sbr-ic">${ico("shield", 16)}</span>
+    <span class="sbr-txt">
+      <span class="sbr-name">${esc(b.filename || b.id)}${i === 0 ? ' <span class="pill latest">plus récente</span>' : ""}</span>
+      <span class="sbr-meta">${ico("clock", 11)} ${esc(fmtWhen(b.created_at))} · ${fmtBytes ? fmtBytes(b.size) : b.size + " o"}</span>
+    </span>
+    <span class="sbr-go" aria-hidden="true">${ico("download", 15)}</span></button>`).join("");
   el("sbr-list").querySelectorAll("[data-id]").forEach((row) => row.onclick = () => {
     const id = row.dataset.id;
     confirmDelete({
@@ -486,7 +490,7 @@ function installBackupProgress() {
   try { App().BackupBusy().then((busy) => { if (busy) bkOnProgress({ active: true, phase: "prepare" }); }).catch(() => {}); } catch (_) {}
 }
 
-function bkTriggerLabel(t) { return t === "on_open" ? "à l'ouverture" : t === "on_close" ? "à la fermeture" : "manuelle"; }
+function bkTriggerLabel(t) { return t === "on_open" ? "à l'ouverture" : t === "on_close" ? "à la fermeture" : t === "auto" ? "automatique" : "manuelle"; }
 function bkWhereLabel(ev) {
   return (ev.phase === "repo" && ev.total)
     ? `dépôt ${ev.index}/${ev.total}${ev.repo ? " · " + esc(ev.repo) : ""}`
