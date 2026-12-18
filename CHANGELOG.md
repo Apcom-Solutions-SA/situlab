@@ -2,6 +2,14 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.24.8] — 2026-12-18
+
+Patch d'affichage (suite de 1.24.7). Socle sécurité inchangé (Go 1.27.5).
+
+### Corrigé
+
+- **Carte « Spoke référent » : noms repliés caractère par caractère.** Le correctif 1.24.7 affichait bien les noms en entier, mais le fil animé du flux (`flex: 1`) écrasait les nœuds, qui se repliaient alors en colonne (« Sit / uL / ab », « spoke- / situla / b »). Les nœuds prennent désormais la **largeur de leur contenu** (`flex: 0 0 auto`, sans rétrécissement) et s'affichent **sur une seule ligne** ; le fil absorbe l'espace restant.
+
 ## [1.24.7] — 2026-12-18
 
 Patch d'affichage. Socle sécurité inchangé (Go 1.27.5).
