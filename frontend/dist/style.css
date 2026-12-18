@@ -3450,6 +3450,11 @@ body.mini-hello .hello-mode .hm-txt small { font-size: 10.5px; }
 .spkx-hint { font-size: var(--fs-xs); }
 .spkx-empty { border-color: color-mix(in srgb, var(--spoke) 28%, var(--border-strong)); background: radial-gradient(120% 120% at 50% 0%, color-mix(in srgb, var(--spoke) 7%, transparent), transparent 60%), var(--bg-raised); }
 .spkx-empty .spkx-node { color: var(--text-faint); border-color: var(--border); background: var(--bg-surface); }
+/* 1.24.7 : dans la carte « Spoke référent », les deux nœuds du flux « dépôt git -> spoke » étaient
+   tronqués (max-width 42% + ellipsis hérités du système de cartes-flux). Ici on affiche les noms EN
+   ENTIER (repli à la ligne si besoin) : dépôt et spoke restent lisibles quelle que soit la largeur. */
+.spkx-card .pcx-node { max-width: none; min-width: 0; }
+.spkx-card .pcx-node .pcx-nname { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 
 /* Pastille « spoke référent » sur la carte de la liste des dépôts. */
 .classeur-spk { display: inline-flex; align-items: center; gap: 4px; max-width: 150px; padding: 1px 8px 1px 6px; font-size: 10.5px; font-weight: 650; color: var(--spoke); background: var(--spoke-soft); border: 1px solid color-mix(in srgb, var(--spoke) 38%, transparent); border-radius: 999px; }

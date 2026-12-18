@@ -2,6 +2,18 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.24.7] — 2026-12-18
+
+Patch d'affichage. Socle sécurité inchangé (Go 1.27.5).
+
+### Corrigé
+
+- **Carte « Spoke référent » : noms tronqués.** Dans le flux « dépôt git → spoke » de la fiche d'un dépôt, les deux nœuds (nom du dépôt et nom du spoke) étaient coupés par une ellipse (ex. « S… », « spo… ») à cause du plafond `max-width: 42%` + troncature hérités du système de cartes-flux. Dans cette carte, les deux noms s'affichent désormais **en entier** (repli à la ligne si nécessaire), lisibles quelle que soit la largeur du panneau.
+
+## [1.24.6] — 2026-12-17
+
+Version de **republication**. La promotion vitrine de 1.24.5 a poussé le commit mais échoué à l'étiquetage (`tag v1.24.5 already exists` côté GitHub) : 1.24.6 reprend **le même contenu que 1.24.5** sous un tag vierge, pour une Release propre. **Aucun changement fonctionnel** depuis 1.24.5. Socle sécurité inchangé (Go 1.27.5).
+
 ## [1.24.5] — 2026-12-17
 
 Patch d'affichage, après confirmation en ligne que la récupération des réglages (1.24.4) fonctionne. Basé sur **1.24.4**. Aucune évolution côté sécurité du moteur (Go 1.27.5).
