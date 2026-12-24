@@ -2223,15 +2223,23 @@ ul.cmts code { color: var(--accent); margin-right: 6px; font-family: var(--font-
 .bk-settings-card { border-color: var(--accent-border, var(--border)); background: var(--bg-raised); }
 .bk-auto-chip { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); color: var(--text-faint); padding: 3px 8px; border: 1px solid var(--border); border-radius: var(--r-sm); white-space: nowrap; }
 .inp-sm { padding: 2px 6px; font-size: var(--fs-sm); height: auto; width: auto; display: inline-block; }
-.sbr-row { display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-surface); cursor: pointer; margin-bottom: 8px; transition: border-color .12s ease, background .12s ease; }
-.sbr-row:hover { background: var(--bg-raised); border-color: var(--accent); }
+/* Liste des sauvegardes (modale de récupération). BORNÉE en hauteur + scroll interne : la modale reste
+   compacte quel que soit le nombre de sauvegardes (10+), le texte d'aide et « Annuler » restent visibles
+   (1.24.9 : avant, 11 lignes poussaient la carte jusqu'à toucher le haut et le bas de la fenêtre). */
+.sbr-modal #modal-body { max-height: calc(100vh - 96px); }
+.sbr-list { max-height: min(48vh, 360px); overflow-y: auto; padding-right: 2px; }
+/* Contraste : la ligne DOIT se détacher de la carte modale. Avant, fond = --bg-surface = celui de la
+   carte → lignes invisibles, et le <button> prenait la couleur de texte système (grisée, illisible).
+   Fond surélevé, bordure franche, couleurs de texte explicites (1.24.9). */
+.sbr-row { display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--bg-raised); color: var(--text); cursor: pointer; margin-bottom: 8px; transition: border-color .12s ease, box-shadow .12s ease; }
+.sbr-row:hover, .sbr-row:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
 .sbr-ic { display: inline-flex; width: 32px; height: 32px; flex: none; align-items: center; justify-content: center; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent); }
 .sbr-txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
-.sbr-name { font-weight: 600; font-size: var(--fs-sm); display: flex; align-items: center; gap: 7px; }
-.sbr-meta { font-size: var(--fs-xs); color: var(--text-faint); display: inline-flex; align-items: center; gap: 5px; }
-.sbr-meta svg { opacity: .7; }
-.sbr-go { flex: none; color: var(--text-faint); opacity: 0; transform: translateX(-3px); transition: opacity .12s ease, transform .12s ease, color .12s ease; }
-.sbr-row:hover .sbr-go { opacity: 1; transform: none; color: var(--accent); }
+.sbr-name { font-weight: 600; font-size: var(--fs-sm); color: var(--text); display: flex; align-items: center; gap: 7px; }
+.sbr-meta { font-size: var(--fs-xs); color: var(--text-soft); display: inline-flex; align-items: center; gap: 5px; }
+.sbr-meta svg { opacity: .85; }
+.sbr-go { flex: none; color: var(--text-soft); opacity: 0; transform: translateX(-3px); transition: opacity .12s ease, transform .12s ease, color .12s ease; }
+.sbr-row:hover .sbr-go, .sbr-row:focus-visible .sbr-go { opacity: 1; transform: none; color: var(--accent); }
 .pill.latest { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .bk-journal-h { font-weight: 700; font-size: var(--fs-md); margin: 20px 0 8px; }
 .bk-runs { display: flex; flex-direction: column; gap: 4px; }

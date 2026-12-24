@@ -76,6 +76,23 @@
         <button type="button" class="btn btn-primary" id="pin-next">Continuer</button>
       </div>
 
+      <!-- Inter-étape (après PIN) : récupérer un environnement existant depuis lab (jeton lab requis) -->
+      <div id="panel-recover" class="ob-panel" hidden>
+        <p class="sub">Déjà utilisé SituLab et sauvegardé vos réglages sur <b>lab.apcom</b> ? Reconstruisez votre environnement avec votre <b>jeton lab</b> (accès) et votre <b>PIN d'origine</b> (déchiffrement). On vous guidera pour recoller vos accès et re-cloner vos dépôts.</p>
+        <div class="provider-grid">
+          <button type="button" class="provider-card" id="ob-recover">
+            <span class="prov-ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6Z"/><path d="M12 8v6M9 11l3 3 3-3"/></svg></span>
+            <span class="prov-name">Récupérer depuis lab</span>
+            <span class="prov-sub">Reconstruit connexions, dépôts, KERNEL/spokes et politiques. Jeton lab + votre PIN d'origine ; secrets recollés ensuite, guidé.</span>
+          </button>
+          <button type="button" class="provider-card" id="ob-fresh">
+            <span class="prov-ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>
+            <span class="prov-name">Nouvelle installation</span>
+            <span class="prov-sub">Partir de zéro : connecter un serveur git et configurer ce poste.</span>
+          </button>
+        </div>
+      </div>
+
       <!-- Étape 2 : choix du fournisseur -->
       <div id="panel-provider" class="ob-panel" hidden>
         <p class="sub">Quel service git voulez-vous connecter ?</p>
@@ -182,7 +199,7 @@
         <div class="nav-sep" aria-hidden="true"></div>
         <button class="nav-item" data-view="ia" aria-label="Agent IA"><span class="nav-ico nav-ico-ai" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.6V3"/><circle cx="12" cy="2.3" r="1.05" fill="currentColor" stroke="none"/><rect x="4.4" y="7.4" width="15.2" height="11.2" rx="3.2"/><path d="M2.6 11.6v3.2M21.4 11.6v3.2"/><circle cx="9.2" cy="12.4" r="1.35" fill="currentColor" stroke="none"/><circle cx="14.8" cy="12.4" r="1.35" fill="currentColor" stroke="none"/><path d="M9.3 15.8h5.4"/></svg></span>Agent IA<span class="ia-hello-pastille" id="ia-hello-pastille" role="button" tabindex="0" title="Dire bonjour à mon agent — copier un message de présentation" aria-label="Dire bonjour à mon agent"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H9l-4 4V6a1 1 0 0 1 1-1Z"/></svg></span></button>
         <button class="nav-item" data-view="projects" aria-label="Dépôts git"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8.5" r="2.2"/><path d="M6 7.2v9.6M18 10.7c0 3.1-2.2 4.9-5.2 4.9H6"/></svg></span>Dépôts git</button>
-        <button class="nav-item" data-view="sftp" aria-label="Dépôt WebDAV"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>Dépôt WebDAV</button>
+        <button class="nav-item" data-view="sftp" aria-label="Lab"><span class="nav-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h6"/><path d="M10 2v6.6L4.8 18a2 2 0 0 0 1.8 3h10.8a2 2 0 0 0 1.8-3L14 8.6V2"/><path d="M7.2 15h9.6"/></svg></span>Lab</button>
         <button class="nav-item" data-view="settings" aria-label="Réglages"><span class="nav-ico" aria-hidden="true">⚙</span>Réglages</button>
         <div class="sidebar-foot">
           <div class="side-status">

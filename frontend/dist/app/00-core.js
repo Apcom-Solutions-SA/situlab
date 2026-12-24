@@ -63,6 +63,9 @@ const ICON_PATHS = {
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   // grille (1.24.3) : quatre tuiles rangées — action « Organiser mes dépôts » (ranger/aligner).
   grid: '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+  // fiole/labo (1.25.1) : erlenmeyer — la connexion « lab » (lab.apcom), qui remplace l'ancien libellé « WebDAV »
+  // (un jeton lab ouvre WebDAV ET l'API). Trait de liquide à mi-hauteur.
+  flask: '<path d="M9 2h6"/><path d="M10 2v6.6L4.8 18a2 2 0 0 0 1.8 3h10.8a2 2 0 0 0 1.8-3L14 8.6V2"/><path d="M7.2 15h9.6"/>',
 };
 function ico(name, size) {
   const p = ICON_PATHS[name]; if (!p) return "";

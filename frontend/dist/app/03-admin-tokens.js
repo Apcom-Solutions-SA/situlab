@@ -390,7 +390,7 @@ function webdavPromptText(kind, exe, docPath, wd, chain) {
   // au pointeur : l'agent qui lit le manuel du lab ne doit pas croire à un accès direct au backend.
   if (labDoc) lines.push(`Le lab a son propre guide agent : lis ${labDoc} pour te contextualiser sur la plateforme. Tu n'accèdes au lab qu'à travers moi (SituLab), jamais en direct.`);
   lines.push("");
-  lines.push(`Contexte du jour : la maquette WebDAV « ${name} » (dépôt « ${(wd && wd.conn) || ""} »${wd && wd.dir ? `, dossier ${wd.dir}` : ""}).`);
+  lines.push(`Contexte du jour : la maquette lab « ${name} » (dépôt « ${(wd && wd.conn) || ""} »${wd && wd.dir ? `, dossier ${wd.dir}` : ""}).`);
   if (git) lines.push(`Elle est publiée depuis le dépôt git ${git}.`);
   if (spoke) {
     lines.push(isMcp
@@ -404,7 +404,7 @@ function webdavPromptText(kind, exe, docPath, wd, chain) {
   // Orientation seule : le dépôt porte retours + versions, SituLab relie la chaîne. Le MODÈLE des
   // retours (fil par page/version, statut, captures, tracé) est du fonctionnement de plateforme :
   // il vit dans le guide agent du lab, pas dans cette prose figée.
-  lines.push("Le dépôt WebDAV (lab.apcom) porte les retours clients et les versions publiées de la maquette ; SituLab relie maquette → dépôt git → spoke.");
+  lines.push("Le dépôt lab (lab.apcom) porte les retours clients et les versions publiées de la maquette ; SituLab relie maquette → dépôt git → spoke.");
   lines.push("");
   lines.push("Fais le tour avant de décider :");
   if (isMcp) {
@@ -495,9 +495,9 @@ async function aiHelloModal(kind) {
   const wdChips = webdav.map((p, i) =>
     `<button type="button" class="hello-chip wd" data-wd="${i}" aria-pressed="false">
        <span class="hc-check" aria-hidden="true">${ico("check", 13)}</span>
-       <span class="hc-ic" aria-hidden="true">${ico("upload", 15)}</span>
+       <span class="hc-ic" aria-hidden="true">${ico("flask", 15)}</span>
        <span class="hc-nn"><span class="hc-n">${esc(p.name)}</span><span class="hc-why">${esc(p.conn)}${p.git ? " · relié à git" : ""}</span></span>
-       <span class="hc-k">WEBDAV</span>
+       <span class="hc-k">LAB</span>
      </button>`).join("");
 
   // Panneaux des 3 onglets. L'onglet actif est peint dans #hello-pane ; les sélections vivent hors du DOM.
@@ -509,9 +509,9 @@ async function aiHelloModal(kind) {
       ${hasDisabled ? `<p class="hello-hint">Une cible sans fichier de lancement n'est pas ouvrable — liez-en un depuis la cible, ou dans KERNEL/SPOKES ▸ Modifier.</p>` : ""}
     </div>`;
   const paneWebdav = `<div class="hello-pane-in">
-      <input id="hello-search" class="inp hello-search" placeholder="Rechercher une maquette WebDAV…" autocomplete="off" />
-      <p class="hello-q sub">${ico("upload", 13)} Lancez un job sur une maquette : le prompt chaîne <b>projet WebDAV → dépôt git → spoke référent</b> pour contextualiser l'agent.</p>
-      <div class="hello-gridwrap"><div class="hello-grid">${wdChips || `<div class="muted" style="padding:8px">Aucun dépôt WebDAV mappé. Connectez-en un (Réglages ▸ Connexions WebDAV).</div>`}</div></div>
+      <input id="hello-search" class="inp hello-search" placeholder="Rechercher une maquette lab…" autocomplete="off" />
+      <p class="hello-q sub">${ico("flask", 13)} Lancez un job sur une maquette : le prompt chaîne <b>projet lab → dépôt git → spoke référent</b> pour contextualiser l'agent.</p>
+      <div class="hello-gridwrap"><div class="hello-grid">${wdChips || `<div class="muted" style="padding:8px">Aucune maquette lab mappée. Connectez-en une (Réglages ▸ Connexions lab).</div>`}</div></div>
     </div>`;
 
   const body = `<div class="hello">
@@ -519,7 +519,7 @@ async function aiHelloModal(kind) {
     <div class="seg hello-tabs" id="hello-tabs" role="tablist">
       <button type="button" data-tab="global" class="on">${ico("chat", 13)} Prompt global</button>
       <button type="button" data-tab="open">${ico("rocket", 13)} Lancer un spoke</button>
-      <button type="button" data-tab="webdav">${ico("upload", 13)} Lancer un projet lab</button>
+      <button type="button" data-tab="webdav">${ico("flask", 13)} Lancer un projet lab</button>
     </div>
     <div id="hello-pane" class="hello-pane">${paneGlobal}</div>
   </div>`;
@@ -532,10 +532,10 @@ async function aiHelloModal(kind) {
       await copyPrompt(targetedPromptText(kind, exe, docPath, chosen, helloCtx), { close: true, title: "Message d'ouverture" });
     } else if (tab === "webdav") {
       const sel = document.querySelector(".hello-chip.wd.on");
-      if (!sel) { toast("Choisissez une maquette WebDAV", "err"); return; }
+      if (!sel) { toast("Choisissez une maquette lab", "err"); return; }
       const wd = webdav[+sel.dataset.wd];
       let chain = null; try { chain = await App().WebDAVChain(wd.conn, wd.slug); } catch (e) { if (isLocked(e)) return handleLock(); }
-      await copyPrompt(webdavPromptText(kind, exe, docPath, wd, chain), { close: true, title: "Message WebDAV" });
+      await copyPrompt(webdavPromptText(kind, exe, docPath, wd, chain), { close: true, title: "Message lab" });
     } else {
       await copyPrompt(firstPromptText(kind, exe, docPath), { close: true, title: "Message de présentation" });
     }

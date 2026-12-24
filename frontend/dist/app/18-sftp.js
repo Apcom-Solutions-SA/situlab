@@ -50,7 +50,7 @@ function sftpBaseURL(c) {
 
 async function renderSFTP() {
   const view = el("view");
-  view.innerHTML = pageHero("sftp", ico("upload", 26), "Dépôt WebDAV",
+  view.innerHTML = pageHero("sftp", ico("flask", 26), "Lab",
       "Vos dossiers de maquettes lab.apcom, un par carte : désignation, dépôt git lié, dernière publication et détenteur. Publiez, synchronisez depuis git et gérez le contenu. Ce qui sort en ligne passe par votre PIN.",
       `<button class="btn btn-ghost btn-sm" id="sftp-manage">${ico("gear", 14)} Gérer les connexions</button>`) +
     `<div id="sftp-body"><div class="skeleton"></div></div>`;
@@ -62,14 +62,14 @@ async function sftpRenderBody() {
   let conns = [];
   try { conns = (await App().SFTPConns()) || []; } catch (e) {
     if (isLocked(e)) return handleLock();
-    el("sftp-body").innerHTML = blankslate("⚠", "Dépôts WebDAV indisponibles", cleanErr(e));
+    el("sftp-body").innerHTML = blankslate("⚠", "Connexions lab indisponibles", cleanErr(e));
     return;
   }
   const body = el("sftp-body");
   if (!conns.length) {
-    body.innerHTML = blankslate(ico("server", 30), "Aucun dépôt WebDAV",
-      "Ajoutez une connexion dans Réglages ▸ Connexions WebDAV pour publier vos maquettes. Il suffit de l'URL WebDAV (https://…/dav/) et de votre identifiant nominatif.") +
-      `<div class="cc-center"><button class="btn btn-primary" id="sftp-go-set">${ico("gear", 14)} Ouvrir les connexions WebDAV</button></div>`;
+    body.innerHTML = blankslate(ico("flask", 30), "Aucune connexion lab",
+      "Ajoutez une connexion dans Réglages ▸ Connexions lab pour publier vos maquettes. Il suffit de l'URL du dépôt lab (https://…/dav/) et de votre identifiant nominatif.") +
+      `<div class="cc-center"><button class="btn btn-primary" id="sftp-go-set">${ico("gear", 14)} Ouvrir les connexions lab</button></div>`;
     el("sftp-go-set").onclick = () => { state.settabTarget = "sftp"; navTo("settings"); };
     return;
   }
@@ -80,7 +80,7 @@ async function sftpRenderBody() {
   if (!conns.some((c) => c.name === sftpUI.conn)) { sftpUI.conn = (conns.find((c) => c.default) || conns[0]).name; sftpUI.view = "grid"; sftpUI.dir = null; }
   const c = conns.find((x) => x.name === sftpUI.conn);
   const tabs = conns.length > 1
-    ? `<div class="seg sftp-tabs" role="group" aria-label="Connexions WebDAV">${conns.map((x) =>
+    ? `<div class="seg sftp-tabs" role="group" aria-label="Connexions lab">${conns.map((x) =>
         `<button data-conn="${esc(x.name)}" class="${x.name === sftpUI.conn ? "on" : ""}">${esc(x.name)}${x.default ? " ★" : ""}</button>`).join("")}</div>`
     : "";
   body.innerHTML = tabs + `<div id="sftp-main"><div class="skeleton"></div></div>`;
@@ -633,12 +633,12 @@ async function renderSettingsSFTP() {
   try { conns = (await App().SFTPConns()) || []; } catch (e) { box.innerHTML = `<div class="callout warn">${esc(cleanErr(e))}</div>`; return; }
   state._settingsSFTP = conns;
   if (!conns.length) {
-    box.innerHTML = `<div class="muted">Aucun dépôt WebDAV connecté. Branchez-en un (URL + identifiant lab.apcom) pour publier vos maquettes HTML en ligne.</div>`;
+    box.innerHTML = `<div class="muted">Aucune connexion lab. Branchez-en une (URL + identifiant lab.apcom) pour publier vos maquettes HTML en ligne.</div>`;
     return;
   }
   box.innerHTML = conns.map((c) => {
     const web = sftpIsWeb(c);
-    const kind = web ? connStatus("idle", "WebDAV") : connStatus("idle", c.auth === "key" ? "clé SSH" : "mot de passe");
+    const kind = web ? connStatus("idle", "lab") : connStatus("idle", c.auth === "key" ? "clé SSH" : "mot de passe");
     const pill = c.default ? connStatus("ok", "défaut") : kind;
     const meta = web
       ? `${esc(c.user)} · ${esc(c.host)}`
@@ -678,7 +678,7 @@ function sftpPINModal(c, onDone) {
       .map(([v, lbl]) => `<button data-v="${v}"${cur === v ? ' class="on"' : ""}>${lbl}</button>`).join("") + `</div>`;
   const r = sftpOpLevel(c, "read", "none"), w = sftpOpLevel(c, "write", "pin"),
     m = sftpOpLevel(c, "move", "pin"), d = sftpOpLevel(c, "delete", "pin");
-  openModal("PIN du dépôt WebDAV : " + c.name, `<div class="field">
+  openModal("PIN de la connexion lab : " + c.name, `<div class="field">
     <label>Lecture (inspecter un fichier servi, manifeste d'un dossier)</label>${seg("sp-r", r)}
     <label>Publication (dépôt de fichiers, mise à jour git, version de maquette, écriture d'un fichier)</label>${seg("sp-w", w)}
     <label>Réorganisation (déplacer / renommer un fichier ou dossier)</label>${seg("sp-m", m)}
@@ -710,12 +710,12 @@ function sftpPINModal(c, onDone) {
 
 function removeSFTPFlow(c, onDone) {
   confirmDelete({
-    title: `Supprimer le dépôt WebDAV « ${esc(c.name)} » ?`,
+    title: `Supprimer la connexion lab « ${esc(c.name)} » ?`,
     lead: `La connexion <b>${esc(c.name)}</b> et son secret chiffré seront retirés de ce poste.`,
     items: ["La connexion et son mot de passe chiffré au trousseau", "Les dates de dernière publication git mémorisées pour ce dépôt"],
     safe: ["Les fichiers déjà déposés sur le serveur ne sont pas touchés", "Le serveur distant n'est pas modifié"],
     confirmLabel: "Supprimer la connexion",
-    onConfirm: async () => { await App().RemoveSFTP(c.name); if (typeof invalidateSFTPHealth === "function") invalidateSFTPHealth(); if (typeof updateHealth === "function") updateHealth(); toast("Dépôt WebDAV supprimé", "ok"); (onDone || renderSettings)(); },
+    onConfirm: async () => { await App().RemoveSFTP(c.name); if (typeof invalidateSFTPHealth === "function") invalidateSFTPHealth(); if (typeof updateHealth === "function") updateHealth(); toast("Connexion lab supprimée", "ok"); (onDone || renderSettings)(); },
   });
 }
 
@@ -728,13 +728,13 @@ function sftpConnFormBody(c) {
   return `<div class="field cc-connform">
     <label>Nom de la connexion</label>
     <input id="sf-name" class="inp" value="${c ? esc(c.name) : ""}" placeholder="ex. lab, vitrine HTML" autocomplete="off" ${c ? "disabled" : ""} />
-    <label>URL WebDAV</label>
+    <label>URL du dépôt lab</label>
     <input id="sf-host" class="inp" value="${c ? esc(c.host) : ""}" placeholder="https://lab.apcom.app/dav/" autocomplete="off" />
     <label>Identifiant de dépôt</label>
     <input id="sf-user" class="inp" value="${c ? esc(c.user) : ""}" placeholder="identifiant nominatif (lab.apcom)" autocomplete="off" />
     <label>Mot de passe${c ? ` <span class="muted">(laisser vide pour garder l'actuel)</span>` : ""}</label>
     <input id="sf-pass" class="inp" type="password" placeholder="${c ? "••••••••" : ""}" autocomplete="off" />
-    <p class="sub">${legacySftp ? "⚠ Connexion SFTP héritée : SituLab ne gère plus que le WebDAV (HTTPS). Collez une URL WebDAV pour la migrer. " : ""}WebDAV sur HTTPS : passe les VPN/pare-feu restrictifs (ProtonVPN), aucun port à ouvrir. Collez l'URL de dépôt fournie par lab.apcom (identifiant nominatif + votre mot de passe). Le secret est chiffré par votre PIN.</p>
+    <p class="sub">${legacySftp ? "⚠ Connexion SFTP héritée : SituLab ne gère plus que les connexions lab (WebDAV sur HTTPS). Collez une URL de dépôt lab pour la migrer. " : ""}Transport WebDAV sur HTTPS : passe les VPN/pare-feu restrictifs (ProtonVPN), aucun port à ouvrir. Collez l'URL de dépôt fournie par lab.apcom (identifiant nominatif + votre mot de passe). Le secret est chiffré par votre PIN.</p>
     <div class="inline-error hidden" id="sf-err"></div>
   </div>`;
 }
@@ -742,11 +742,11 @@ function sftpConnFormBody(c) {
 // addSFTPModal : connecter un nouveau dépôt WebDAV (teste la connexion HTTPS avant d'enregistrer).
 function addSFTPModal(onDone) {
   const existing = (state._settingsSFTP || []).map((c) => (c.name || "").toLowerCase());
-  openModal("Connecter un dépôt WebDAV", sftpConnFormBody(null), async () => {
+  openModal("Ajouter une connexion lab", sftpConnFormBody(null), async () => {
     const er = el("sf-err"); er.classList.add("hidden");
     const name = el("sf-name").value.trim(), host = el("sf-host").value.trim(), user = el("sf-user").value.trim();
-    if (!name || !host || !user) { er.textContent = "Nom, URL WebDAV et identifiant sont requis."; er.classList.remove("hidden"); return; }
-    if (!/^https?:\/\//i.test(host)) { er.textContent = "L'URL WebDAV doit commencer par https:// (ex. https://lab.apcom.app/dav/)."; er.classList.remove("hidden"); return; }
+    if (!name || !host || !user) { er.textContent = "Nom, URL du dépôt lab et identifiant sont requis."; er.classList.remove("hidden"); return; }
+    if (!/^https?:\/\//i.test(host)) { er.textContent = "L'URL du dépôt lab doit commencer par https:// (ex. https://lab.apcom.app/dav/)."; er.classList.remove("hidden"); return; }
     if (existing.includes(name.toLowerCase())) { er.textContent = "Ce nom est déjà pris, choisissez-en un autre."; er.classList.remove("hidden"); return; }
     const secret = el("sf-pass").value;
     if (!secret) { er.textContent = "Saisissez le mot de passe de l'accès de dépôt."; er.classList.remove("hidden"); return; }
@@ -755,7 +755,7 @@ function addSFTPModal(onDone) {
       await App().AddSFTP(name, host, 0, user, "password", "/", secret, "");
       if (typeof invalidateSFTPHealth === "function") invalidateSFTPHealth();
       if (typeof updateHealth === "function") updateHealth();
-      closeModal(); toast("Dépôt WebDAV connecté", "ok"); (onDone || renderSettings)();
+      closeModal(); toast("Connexion lab ajoutée", "ok"); (onDone || renderSettings)();
     } catch (e) {
       if (isLocked(e)) return handleLock();
       er.textContent = cleanErr(e); er.classList.remove("hidden");
@@ -770,15 +770,15 @@ function editSFTPModal(c, onDone) {
   openModal(`Modifier « ${esc(c.name)} »`, sftpConnFormBody(c), async () => {
     const er = el("sf-err"); er.classList.add("hidden");
     const host = el("sf-host").value.trim(), user = el("sf-user").value.trim();
-    if (!host || !user) { er.textContent = "URL WebDAV et identifiant sont requis."; er.classList.remove("hidden"); return; }
-    if (!/^https?:\/\//i.test(host)) { er.textContent = "L'URL WebDAV doit commencer par https://."; er.classList.remove("hidden"); return; }
+    if (!host || !user) { er.textContent = "URL du dépôt lab et identifiant sont requis."; er.classList.remove("hidden"); return; }
+    if (!/^https?:\/\//i.test(host)) { er.textContent = "L'URL du dépôt lab doit commencer par https://."; er.classList.remove("hidden"); return; }
     const secret = el("sf-pass").value; // vide = mot de passe actuel conservé
     const ok = el("modal-ok"); ok.disabled = true; ok.textContent = "Vérification…";
     try {
       await App().EditSFTP(c.name, host, 0, user, "password", "/", secret, "");
       if (typeof invalidateSFTPHealth === "function") invalidateSFTPHealth();
       if (typeof updateHealth === "function") updateHealth();
-      closeModal(); toast("Connexion WebDAV mise à jour", "ok"); (onDone || renderSettings)();
+      closeModal(); toast("Connexion lab mise à jour", "ok"); (onDone || renderSettings)();
     } catch (e) {
       if (isLocked(e)) return handleLock();
       er.textContent = cleanErr(e); er.classList.remove("hidden");
@@ -812,7 +812,7 @@ function sftpProgEl() {
 const SFTP_PHASE_LABEL = {
   clone: "Clonage du dépôt git…",
   export: "Extraction de l'arbre git…",
-  connect: "Connexion au dépôt WebDAV…",
+  connect: "Connexion au dépôt lab…",
   scan: "Analyse des fichiers…",
   upload: "Envoi des fichiers…",
 };

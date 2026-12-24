@@ -3,6 +3,18 @@
 
 package main
 
+import "situlab/internal/config"
+
+// applyAutoStartGuarded pose/retire l'autostart OS, SAUF pour une instance isolée (SITULAB_CONFIG_DIR) :
+// celle-ci ne gère jamais l'entrée GLOBALE d'autostart (à nom fixe, partagée avec l'instance installée),
+// pour qu'un lancement portable / de test ne détourne ni n'efface l'autostart du poste réel (1.24.9).
+func applyAutoStartGuarded(on bool) error {
+	if config.Isolated() {
+		return nil
+	}
+	return applyAutoStart(on)
+}
+
 // Lancement au démarrage de session (1.22.13) : SituLab étant un utilitaire résident, l'utilisateur
 // peut vouloir qu'il s'ouvre (replié en tiroir) à l'ouverture de session. L'enregistrement OS est posé
 // par applyAutoStart (registre Windows / LaunchAgent macOS / autostart XDG Linux), la préférence est
@@ -22,7 +34,7 @@ func (a *App) SetAutoStart(on bool) error {
 	if err := a.ready(); err != nil {
 		return err
 	}
-	if err := applyAutoStart(on); err != nil {
+	if err := applyAutoStartGuarded(on); err != nil {
 		return err
 	}
 	return a.svc.SetTrayAutoStart(on)

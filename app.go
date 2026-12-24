@@ -128,7 +128,7 @@ func (a *App) startup(ctx context.Context) {
 	// « après une mise à jour / un déplacement du binaire, plus d'icône au reboot » : l'entrée OS pointe à
 	// nouveau sur le bon chemin. L'app tourne avec les droits de l'utilisateur → bon profil (HKCU). On ne
 	// pose rien si l'utilisateur a explicitement coupé l'autostart. Best-effort : n'empêche jamais le démarrage.
-	if err := applyAutoStart(a.svc.AutoStartWanted()); err != nil {
+	if err := applyAutoStartGuarded(a.svc.AutoStartWanted()); err != nil {
 		wailsrt.LogDebugf(ctx, "autostart: réalignement impossible : %v", err)
 	}
 

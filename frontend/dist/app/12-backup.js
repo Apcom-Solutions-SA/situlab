@@ -74,10 +74,10 @@ async function renderBackup() {
   }
 }
 
-// renderSettingsBackup : carte « Sauvegarde des paramètres » (1.24.3). Pousse une copie CHIFFRÉE de
-// l'environnement complet (réglages, dépôts, connexions, trousseau ré-enveloppé) vers lab.apcom — 2e
-// destination, en plus des .slbak locaux. Opération CŒUR ↔ lab, jamais l'agent : chiffré sur le poste
-// (clé dérivée du jeton WebDAV) avant l'envoi ; lab ne voit que du chiffré. Auto · 30 min, sans PIN.
+// renderSettingsBackup : carte « Sauvegarde des paramètres ». 1.25.0 : pousse une CARTOGRAPHIE SANS
+// SECRET (réglages, dépôts + leur distant, connexions SANS jeton) vers lab.apcom — 2e destination, en
+// plus des .slbak locaux. Opération CŒUR ↔ lab, jamais l'agent : scellée sous la clé de backup (jamais
+// sous le jeton) ; le lab ne voit que du chiffré, et il n'y a aucun secret à l'intérieur. Auto · 30 min.
 async function renderSettingsBackup() {
   const box = el("bk-settings"); if (!box) return;
   let sb = {}, conns = [];
@@ -110,15 +110,15 @@ function bkSettingsCardHTML(sb, conns) {
   if (!conns.length) {
     return `<div class="bk-card bk-settings-card">
       <div class="bk-main"><b>Vers lab.apcom (chiffré)</b>
-        <span class="bk-meta">Aucune connexion WebDAV lab. Branchez-en une (Réglages ▸ Connexions WebDAV) pour sauvegarder vos paramètres sur lab.</span></div></div>`;
+        <span class="bk-meta">Aucune connexion lab. Branchez-en une (Réglages ▸ Connexions lab) pour sauvegarder vos paramètres sur lab.</span></div></div>`;
   }
   const enabled = !!sb.enabled;
   const opts = conns.map((c) => `<option value="${esc(c.name)}"${sb.conn === c.name ? " selected" : ""}>${esc(c.name)}</option>`).join("");
   const last = sb.last_run ? "dernière : " + esc(fmtWhen(sb.last_run)) : "jamais sauvegardés sur lab";
   return `<div class="bk-card bk-settings-card">
     <div class="bk-main"><b>Vers lab.apcom (chiffré)</b>
-      <span class="bk-flow">${ico("lock", 13)} Environnement complet → <b>lab</b> via <select id="sb-conn" class="inp inp-sm">${opts}</select></span>
-      <span class="bk-meta">Chiffré sur votre poste avant l'envoi (clé dérivée du jeton WebDAV) ; lab ne peut pas les lire. auto · 30 min · ${last}. Lab conserve les 10 dernières.</span></div>
+      <span class="bk-flow">${ico("lock", 13)} Cartographie (sans secret) → <b>lab</b> via <select id="sb-conn" class="inp inp-sm">${opts}</select></span>
+      <span class="bk-meta">Sans aucun secret : seulement la carte de vos connexions et dépôts, chiffrée par votre PIN. Vos jetons ne quittent jamais ce poste. auto · 30 min · ${last}. Lab conserve les 10 dernières.</span></div>
     <div class="bk-act">
       <button class="btn btn-ghost btn-sm${enabled ? " on" : ""}" id="sb-enable" title="Sauvegarde automatique des paramètres vers lab, toutes les 30 min">${ico("clock", 14)} ${enabled ? "auto ✓" : "activer"}</button>
       <button class="icon-save" id="sb-now" title="Sauvegarder les paramètres maintenant" aria-label="Sauvegarder les paramètres maintenant">${ico("save")}</button>
@@ -126,39 +126,198 @@ function bkSettingsCardHTML(sb, conns) {
     </div></div>`;
 }
 
-// settingsRestoreModal : liste les sauvegardes de paramètres sur lab (plus récente d'abord) ; un clic
-// télécharge + déchiffre (cœur) + restaure. La clé vient du jeton WebDAV ; le clair ne passe jamais par
-// l'agent. Grise si aucune connexion/jeton valide.
-async function settingsRestoreModal(conn) {
-  openModal("Récupérer les paramètres depuis lab", `<div class="field"><div id="sbr-list"><div class="skeleton"></div></div>
-    <p class="sub">La récupération télécharge une sauvegarde chiffrée, la déchiffre sur votre poste (jeton WebDAV requis) et REMPLACE vos réglages par catégorie. La plus récente est en tête.</p></div>`, null);
-  const okBtn = el("modal-ok"); if (okBtn) okBtn.classList.add("hidden");
+// labBackupListInto : remplit un conteneur avec la liste des sauvegardes lab d'une connexion (plus
+// récente d'abord) + le clic-pour-restaurer (télécharge + déchiffre dans le cœur + applique). onRestored()
+// est appelé après une restauration RÉUSSIE — fermer+rafraîchir (Réglages) ou recharger (tunnel de
+// récupération, où TOUT l'environnement vient de changer). Factorisé (1.24.9) pour servir les deux.
+async function labBackupListInto(listEl, conn, onRestored) {
+  if (!listEl) return;
+  listEl.innerHTML = `<div class="skeleton"></div>`;
   let idx = null;
   try { idx = await App().LabBackupList(conn); }
-  catch (e) { el("sbr-list").innerHTML = `<div class="callout warn">${esc(cleanErr(e))}</div>`; return; }
+  catch (e) { listEl.innerHTML = `<div class="callout warn">${esc(cleanErr(e))}</div>`; return; }
   const items = (idx && idx.backups) || [];
-  if (!items.length) { el("sbr-list").innerHTML = `<div class="muted">Aucune sauvegarde de paramètres sur lab pour ce membre.</div>`; return; }
-  el("sbr-list").innerHTML = items.map((b, i) => `<button class="sbr-row" data-id="${esc(b.id)}">
+  if (!items.length) { listEl.innerHTML = `<div class="muted">Aucune sauvegarde de paramètres sur lab pour ce membre.</div>`; return; }
+  listEl.innerHTML = items.map((b, i) => `<button class="sbr-row" data-id="${esc(b.id)}">
     <span class="sbr-ic">${ico("shield", 16)}</span>
     <span class="sbr-txt">
       <span class="sbr-name">${esc(b.filename || b.id)}${i === 0 ? ' <span class="pill latest">plus récente</span>' : ""}</span>
       <span class="sbr-meta">${ico("clock", 11)} ${esc(fmtWhen(b.created_at))} · ${fmtBytes ? fmtBytes(b.size) : b.size + " o"}</span>
     </span>
     <span class="sbr-go" aria-hidden="true">${ico("download", 15)}</span></button>`).join("");
-  el("sbr-list").querySelectorAll("[data-id]").forEach((row) => row.onclick = () => {
-    const id = row.dataset.id;
-    confirmDelete({
-      title: "Restaurer cette sauvegarde ?",
-      lead: "Vos réglages actuels seront <b>remplacés</b> par ceux de la sauvegarde (par catégorie : réglages, dépôts, connexions git/cloud).",
-      items: ["Les connexions, dépôts suivis, désignations KERNEL/spoke et politiques importés remplacent les actuels"],
-      safe: ["Vos dépôts git locaux sur le disque ne sont pas touchés", "La sauvegarde reste sur lab (rien n'est supprimé)"],
-      confirmLabel: "Restaurer",
-      onConfirm: async () => {
-        try { await App().LabBackupRestore(conn, id); closeModal(); toast("Paramètres restaurés depuis lab", "ok"); renderBackup(); }
-        catch (e) { toast(cleanErr(e), "err"); }
-      },
-    });
+  listEl.querySelectorAll("[data-id]").forEach((row) => row.onclick = () => {
+    labRecoverPinStep(conn, row.dataset.id, onRestored);
   });
+}
+
+// settingsRestoreModal : entrée BACKUP (poste déjà configuré, connexion lab connue) — liste + restaure,
+// puis rafraîchit la page BACKUP.
+async function settingsRestoreModal(conn) {
+  openModal("Récupérer les paramètres depuis lab", `<div class="field"><div id="sbr-list" class="sbr-list"><div class="skeleton"></div></div>
+    <p class="sub">La récupération télécharge une sauvegarde chiffrée (jeton lab pour l'accès) et la déchiffre avec <b>votre PIN</b>. Les sauvegardes ne contiennent <b>aucun secret</b> : on vous guide ensuite pour recoller vos accès. La plus récente est en tête.</p></div>`, null);
+  const card = el("modal").querySelector(".modal-card"); if (card) card.classList.add("sbr-modal");
+  const okBtn = el("modal-ok"); if (okBtn) okBtn.classList.add("hidden");
+  labBackupListInto(el("sbr-list"), conn, () => { closeModal(); toast("Paramètres restaurés depuis lab", "ok"); renderBackup(); });
+}
+
+// labRecoverFlow : RÉCUPÉRER tout l'environnement depuis lab (1.24.9). Pensé pour une machine NEUVE :
+// il n'y a alors aucune connexion lab, donc on PROPOSE d'abord la liaison WebDAV (saisie du jeton lab,
+// l'ACCÈS ; la clé de déchiffrement, elle, est le PIN, demandé à l'étape suivante), puis on liste. Réutilisé par
+// l'onboarding (inter-étape après le PIN) et par « Actions nécessaires ». onRestored par défaut :
+// recharge l'app (tout vient de changer : connexions, dépôts, KERNEL/spokes, politiques).
+async function labRecoverFlow(opts) {
+  opts = opts || {};
+  const onRestored = opts.onRestored || (() => location.reload());
+  let conns = [];
+  try { conns = (await App().SFTPConns()) || []; } catch (e) {}
+  labRecoverConnStep(conns, onRestored);
+}
+
+// labRecoverConnStep : étape « où est votre sauvegarde ». Avec des connexions WebDAV existantes, on les
+// propose (clic = utiliser) + un bouton « connecter un autre espace lab » ; sans aucune (machine neuve),
+// le formulaire de liaison est montré d'emblée.
+function labRecoverConnStep(conns, onRestored) {
+  const hasConns = conns.length > 0;
+  const chips = conns.map((c) => `<button type="button" class="sbr-row" data-conn="${esc(c.name)}">
+    <span class="sbr-ic">${ico("globe", 16)}</span>
+    <span class="sbr-txt"><span class="sbr-name">${esc(c.name)}</span>
+      <span class="sbr-meta">${ico("link", 11)} ${esc(c.host || "")}</span></span>
+    <span class="sbr-go" aria-hidden="true">${ico("chevronRight", 15)}</span></button>`).join("");
+  openModal("Récupérer mon environnement depuis lab", `<div class="field">
+    <p class="sub">Reconstruisez votre poste (connexions, dépôts, KERNEL/spokes, politiques) depuis une sauvegarde sur <b>lab.apcom</b>. Le <b>jeton lab</b> donne l'accès ; votre <b>PIN</b> déchiffre. Les sauvegardes ne contiennent <b>aucun secret</b> — on vous guidera pour recoller vos accès et re-cloner vos dépôts.</p>
+    ${hasConns ? `<div class="sbr-list" id="lr-conns">${chips}</div>
+      <button type="button" class="btn btn-ghost btn-sm" id="lr-addnew">${ico("plus", 14)} Connecter un autre espace lab</button>` : ""}
+    <div id="lr-formwrap"${hasConns ? " hidden" : ""} style="margin-top:${hasConns ? "12px" : "0"}">
+      <label>Nom de la connexion<input id="lr-name" type="text" value="lab.apcom" /></label>
+      <label>URL du dépôt lab<input id="lr-url" type="url" value="https://lab.apcom.app/dav/" /></label>
+      <label>Identifiant<input id="lr-user" type="text" placeholder="votre identifiant nominatif lab" /></label>
+      <label>Jeton d'accès<input id="lr-token" type="password" placeholder="votre jeton lab.apcom" />
+        <small>Sert à ATTEINDRE le lab (lister, télécharger). Le déchiffrement, lui, se fera avec votre PIN à l'étape suivante.</small></label>
+      <div id="lr-err" class="inline-error hidden" role="alert"></div>
+      <button type="button" class="btn btn-primary" id="lr-connect">${ico("link", 14)} Se connecter et lister</button>
+    </div></div>`, null);
+  const card = el("modal").querySelector(".modal-card"); if (card) card.classList.add("sbr-modal");
+  if (el("modal-ok")) el("modal-ok").classList.add("hidden");
+  addRevealToggle(el("modal-body"));
+  if (hasConns) {
+    el("lr-conns").querySelectorAll("[data-conn]").forEach((b) => b.onclick = () => labRecoverListStep(b.dataset.conn, onRestored));
+    if (el("lr-addnew")) el("lr-addnew").onclick = () => {
+      el("lr-conns").hidden = true; el("lr-addnew").hidden = true; el("lr-formwrap").hidden = false;
+      const u = el("lr-user"); if (u) u.focus();
+    };
+  } else { setTimeout(() => { const u = el("lr-user"); if (u) u.focus(); }, 40); }
+  if (el("lr-connect")) el("lr-connect").onclick = async () => {
+    const er = el("lr-err"); er.classList.add("hidden");
+    const name = el("lr-name").value.trim(), url = el("lr-url").value.trim(), user = el("lr-user").value.trim(), token = el("lr-token").value;
+    if (!name || !url || !user || !token) { er.textContent = "Nom, URL du dépôt lab, identifiant et jeton sont requis."; er.classList.remove("hidden"); return; }
+    if (!/^https?:\/\//i.test(url)) { er.textContent = "L'URL du dépôt lab doit commencer par https:// (ex. https://lab.apcom.app/dav/)."; er.classList.remove("hidden"); return; }
+    const btn = el("lr-connect"); btn.disabled = true; btn.textContent = "Connexion…";
+    try {
+      await App().AddSFTP(name, url, 0, user, "password", "/", token, "");
+      if (typeof invalidateSFTPHealth === "function") invalidateSFTPHealth();
+      if (typeof updateHealth === "function") updateHealth();
+      labRecoverListStep(name, onRestored);
+    } catch (e) {
+      if (isLocked(e)) return handleLock();
+      er.textContent = cleanErr(e); er.classList.remove("hidden");
+      btn.disabled = false; btn.innerHTML = `${ico("link", 14)} Se connecter et lister`;
+    }
+  };
+}
+
+// labRecoverListStep : liste les sauvegardes de la connexion choisie et restaure (onRestored).
+function labRecoverListStep(conn, onRestored) {
+  openModal("Récupérer mon environnement depuis lab", `<div class="field"><div id="sbr-list" class="sbr-list"><div class="skeleton"></div></div>
+    <p class="sub">Choisissez une sauvegarde. L'étape suivante vous demandera <b>votre PIN</b> pour la déchiffrer, puis vous guidera pour reconnecter vos accès et re-cloner vos dépôts. La plus récente est en tête.</p></div>`, null);
+  const card = el("modal").querySelector(".modal-card"); if (card) card.classList.add("sbr-modal");
+  if (el("modal-ok")) el("modal-ok").classList.add("hidden");
+  labBackupListInto(el("sbr-list"), conn, onRestored);
+}
+
+// labRecoverPinStep : demande le PIN DU POSTE SOURCE (la clé de déchiffrement du modèle 1.25.0 — le jeton
+// lab ne sert qu'à l'accès). Déchiffre la cartographie, applique la config NON SECRÈTE côté cœur, puis
+// ouvre l'assistant de reconstruction (recoller les accès + re-cloner les dépôts).
+function labRecoverPinStep(conn, id, onRestored) {
+  openModal("PIN de la sauvegarde", `<div class="field">
+    <p class="sub">Entrez le <b>PIN qu'avait votre SituLab</b> au moment de cette sauvegarde. Il déchiffre votre cartographie — le lab ne l'a jamais connu. Vos <b>secrets ne sont pas dans la sauvegarde</b> : on vous guidera ensuite pour les recoller.</p>
+    <label>PIN de la sauvegarde<input id="lr-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="le PIN du poste d'origine" /></label>
+    <div id="lr-pinerr" class="inline-error hidden" role="alert"></div>
+    <button type="button" class="btn btn-primary" id="lr-pin-go">${ico("lock", 14)} Déchiffrer et reconstruire</button>
+  </div>`, null);
+  const card = el("modal").querySelector(".modal-card"); if (card) card.classList.add("sbr-modal");
+  if (el("modal-ok")) el("modal-ok").classList.add("hidden");
+  if (typeof addRevealToggle === "function") addRevealToggle(el("modal-body"));
+  setTimeout(() => { const p = el("lr-pin"); if (p) p.focus(); }, 40);
+  const go = async () => {
+    const er = el("lr-pinerr"); er.classList.add("hidden");
+    const pin = el("lr-pin").value;
+    if (!pin) { er.textContent = "PIN requis."; er.classList.remove("hidden"); return; }
+    const btn = el("lr-pin-go"); btn.disabled = true; btn.textContent = "Déchiffrement…";
+    try {
+      const plan = await App().LabBackupRestore(conn, id, pin);
+      labRecoverWizard(plan, onRestored);
+    } catch (e) {
+      if (isLocked(e)) return handleLock();
+      er.textContent = cleanErr(e); er.classList.remove("hidden");
+      btn.disabled = false; btn.innerHTML = `${ico("lock", 14)} Déchiffrer et reconstruire`;
+    }
+  };
+  if (el("lr-pin-go")) el("lr-pin-go").onclick = go;
+  const p = el("lr-pin"); if (p) p.onkeydown = (ev) => { if (ev.key === "Enter") go(); };
+}
+
+// labRecoverWizard : assistant de RECONSTRUCTION après déchiffrement. La config non secrète est déjà
+// appliquée par le cœur ; il reste à (1) recoller un secret neuf par connexion (via Réglages ▸ Connexions,
+// qui les affiche « à reconnecter », exactement comme après un changement de PIN) et (2) re-cloner les
+// dépôts depuis l'atelier en un clic. Les secrets ne sont JAMAIS dans la sauvegarde (modèle 1.25.0).
+function labRecoverWizard(plan, onRestored) {
+  plan = plan || {};
+  const rec = plan.reconnect || [];
+  const repos = plan.repos || [];
+  const kindLabel = { git: "Serveur git", sftp: "Espace lab", cloud: "Cloud de fichiers" };
+  const recRows = rec.length ? rec.map((it) => `<div class="sbr-row" style="cursor:default">
+      <span class="sbr-ic">${ico(it.kind === "sftp" ? "globe" : "lock", 16)}</span>
+      <span class="sbr-txt"><span class="sbr-name">${esc(it.name)} <span class="pill">${esc(kindLabel[it.kind] || it.kind)}</span></span>
+        <span class="sbr-meta">${esc(it.url || "")}${it.user ? " · " + esc(it.user) : ""} — à reconnecter (jeton neuf)</span></span>
+    </div>`).join("") : `<div class="muted">Aucune connexion à reconnecter.</div>`;
+  const repoRows = repos.length ? repos.map((rp, i) => {
+    if (!rp.has_remote) return `<div class="sbr-row" style="cursor:default">
+      <span class="sbr-ic">${ico("shield", 16)}</span>
+      <span class="sbr-txt"><span class="sbr-name">${esc(rp.path)}</span>
+        <span class="sbr-meta">pas de distant d'atelier — non reconstructible depuis lab</span></span></div>`;
+    return `<div class="rc-item" data-i="${i}" style="padding:8px 0;border-bottom:1px solid var(--border)">
+      <label style="display:block">Dossier cible<input class="rc-dir inp inp-sm" type="text" value="${esc(rp.path)}" style="width:100%" /></label>
+      <div class="sbr-meta">${ico("link", 11)} ${esc(rp.remote)}${rp.branch ? " · " + esc(rp.branch) : ""}</div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:4px">
+        <button type="button" class="btn btn-ghost btn-sm rc-go">${ico("download", 13)} Re-cloner</button>
+        <span class="rc-stat muted"></span></div></div>`;
+  }).join("") : `<div class="muted">Aucun dépôt local à reconstituer.</div>`;
+  openModal("Reconstruction de votre poste", `<div class="field">
+    <p class="sub"><b>Cartographie restaurée.</b> Vos réglages, connexions, KERNEL/spokes et politiques sont revenus. Vos <b>secrets ne quittent jamais une machine</b> : recollez un jeton neuf par connexion, puis re-clonez vos dépôts.</p>
+    <div class="bk-section-title">${ico("lock", 14)} Connexions à reconnecter</div>
+    <div class="sbr-list">${recRows}</div>
+    <p class="sub">Reconnectez chacune depuis <b>Réglages ▸ Connexions</b> (le poste les affiche « à reconnecter », comme après un changement de PIN).</p>
+    <div class="bk-section-title" style="margin-top:14px">${ico("download", 14)} Dépôts à re-cloner depuis l'atelier</div>
+    <div class="rc-list">${repoRows}</div>
+    <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="btn btn-ghost btn-sm" id="lr-conns-open">${ico("gear", 13)} Ouvrir les connexions</button>
+      <button type="button" class="btn btn-primary" id="lr-finish">${ico("link", 13)} Terminer</button>
+    </div></div>`, null);
+  const card = el("modal").querySelector(".modal-card"); if (card) card.classList.add("sbr-modal");
+  if (el("modal-ok")) el("modal-ok").classList.add("hidden");
+  el("modal-body").querySelectorAll(".rc-item").forEach((item) => {
+    const btn = item.querySelector(".rc-go"), stat = item.querySelector(".rc-stat");
+    const i = +item.dataset.i, rp = repos[i];
+    btn.onclick = async () => {
+      const dir = item.querySelector(".rc-dir").value.trim();
+      if (!dir) { stat.textContent = "dossier requis"; stat.className = "rc-stat err"; return; }
+      btn.disabled = true; stat.textContent = "clonage…"; stat.className = "rc-stat muted";
+      try { await App().RecloneRepo(rp.remote, dir); stat.textContent = "re-cloné ✓"; stat.className = "rc-stat ok"; btn.classList.add("on"); }
+      catch (e) { if (isLocked(e)) return handleLock(); stat.textContent = cleanErr(e); stat.className = "rc-stat err"; btn.disabled = false; }
+    };
+  });
+  if (el("lr-conns-open")) el("lr-conns-open").onclick = () => { closeModal(); if (typeof navTo === "function") navTo("settings"); };
+  if (el("lr-finish")) el("lr-finish").onclick = () => { closeModal(); toast("Environnement restauré — reconnectez vos accès", "ok"); (onRestored || (() => location.reload()))(); };
 }
 
 // renderBkJournal : page dédiée au JOURNAL des sauvegardes (lien depuis BACKUP).

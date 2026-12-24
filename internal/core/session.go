@@ -78,6 +78,9 @@ func (s *Service) Unlock(pinCode string) error {
 	s.openSession(dek)
 	zero(dek) // openSession en a pris une copie
 	s.migrateVaultOnce()
+	// Si la sauvegarde lab est active et que la clé de backup enveloppée n'est pas encore déposée pour ce
+	// PIN, on la dépose maintenant (on tient le PIN). best-effort, en arrière-plan (1.25.0).
+	s.maybeUploadWrappedKey(pinCode, false)
 	return nil
 }
 

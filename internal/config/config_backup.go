@@ -40,8 +40,12 @@ type SettingsBackupCfg struct {
 	Enabled  bool   `json:"enabled,omitempty"`
 	Conn     string `json:"conn,omitempty"`      // nom de la connexion WebDAV lab
 	LastRun  string `json:"last_run,omitempty"`  // RFC3339 du dernier push réussi
-	LastHash string `json:"last_hash,omitempty"` // sha256 du clair (config + trousseau) poussé
+	LastHash string `json:"last_hash,omitempty"` // sha256 du clair (cartographie) poussé
 	LastID   string `json:"last_id,omitempty"`   // identifiant lab du dernier backup (info)
+	// KeyUp (1.25.0) : la clé de backup enveloppée (BK sous PIN+poivre) est présente sur le lab pour le
+	// PIN COURANT. Posé à true après un dépôt réussi (GET /pepper + PUT /key) ; remis à false au
+	// changement de PIN (la BK enveloppée devient caduque et doit être re-déposée). Non sensible.
+	KeyUp bool `json:"key_up,omitempty"`
 }
 
 // BackupRun : une entrée du JOURNAL de sauvegarde (v1.14). Non sensible.

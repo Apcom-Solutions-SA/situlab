@@ -240,6 +240,13 @@ func Dir() string {
 	return filepath.Join(base, "SituLab")
 }
 
+// Isolated indique que SituLab tourne sur un dossier de configuration IMPOSÉ par SITULAB_CONFIG_DIR —
+// instance portable / de test, isolée de l'installation « normale » (config, trousseau et socket vivent
+// dans ce dossier). Dans ce mode, l'instance ne doit PAS toucher les ressources GLOBALES de l'OS
+// partagées avec l'instance installée (p. ex. l'entrée d'autostart HKCU\…\Run, à nom fixe), sinon un
+// lancement de test depuis un dossier à part détournerait ou effacerait l'autostart du poste réel.
+func Isolated() bool { return strings.TrimSpace(os.Getenv("SITULAB_CONFIG_DIR")) != "" }
+
 // Path renvoie le chemin du fichier config.json.
 func Path() string { return filepath.Join(Dir(), "config.json") }
 

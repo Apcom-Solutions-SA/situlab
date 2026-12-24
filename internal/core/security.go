@@ -79,6 +79,10 @@ func (s *Service) SetPIN(oldCode, newCode string) error {
 	s.ioMu.Unlock()
 	s.openSession(dek)
 	s.migrateVaultOnce()
+	// Le PIN a changé : la clé de backup enveloppée sur le lab (sous l'ANCIEN PIN) est caduque. On la
+	// marque périmée puis on la re-dépose sous le nouveau PIN (best-effort, arrière-plan). 1.25.0.
+	s.markWrappedKeyStale()
+	s.maybeUploadWrappedKey(newCode, true)
 	return nil
 }
 

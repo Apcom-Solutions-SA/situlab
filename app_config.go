@@ -19,8 +19,9 @@ func (a *App) ExportConfig(exportPIN string, categories []string) (string, error
 }
 
 // --- Sauvegarde CHIFFRÉE des réglages vers lab.apcom (1.24.3) ---
-// Opération CŒUR ↔ lab, INVISIBLE à l'agent : bindings FENÊTRE uniquement (aucun Op démon / CLI / MCP). Le
-// blob est chiffré côté SituLab (clé dérivée du jeton WebDAV) avant l'envoi ; lab ne voit que du chiffré.
+// Opération CŒUR ↔ lab, INVISIBLE à l'agent : bindings FENÊTRE uniquement (aucun Op démon / CLI / MCP).
+// 1.25.0 : le blob est une CARTOGRAPHIE SANS SECRET, scellée sous une clé de backup (BK) rangée au
+// trousseau local et déposée sur le lab enveloppée par le PIN+poivre ; lab ne voit que du chiffré.
 
 // SettingsBackupCfg renvoie le réglage courant (activé, connexion WebDAV, dernière sauvegarde).
 func (a *App) SettingsBackupCfg() config.SettingsBackupCfg {
@@ -55,12 +56,23 @@ func (a *App) LabBackupList(conn string) (*core.LabBackupIndex, error) {
 	return a.svc.LabBackupList(conn)
 }
 
-// LabBackupRestore télécharge + déchiffre (cœur) + applique une sauvegarde choisie.
-func (a *App) LabBackupRestore(conn, id string) (*core.LabBackupRestoreResult, error) {
+// LabBackupRestore télécharge + déchiffre (cœur, clé = BK dérivée du PIN source + poivre lab) + applique
+// la cartographie NON SECRÈTE, et renvoie le PLAN de reconstruction (connexions à recoller, dépôts à
+// re-cloner). sourcePIN = le PIN qu'avait le SituLab au moment de la sauvegarde (1.25.0).
+func (a *App) LabBackupRestore(conn, id, sourcePIN string) (*core.LabRecoverPlan, error) {
 	if err := a.ready(); err != nil {
 		return nil, err
 	}
-	return a.svc.LabBackupRestore(conn, id)
+	return a.svc.LabBackupRestore(conn, id, sourcePIN)
+}
+
+// RecloneRepo re-clone un dépôt depuis son distant d'atelier vers dir (assistant de récupération 1.25.0).
+// À appeler APRÈS avoir reconnecté l'instance git (le jeton est résolu par hôte).
+func (a *App) RecloneRepo(remote, dir string) (string, error) {
+	if err := a.ready(); err != nil {
+		return "", err
+	}
+	return a.svc.RecloneRepo(remote, dir)
 }
 
 func (a *App) ListConfigBackups() []core.ConfigBackupInfo {

@@ -1192,8 +1192,8 @@ function webdavBadgeHTML(p) {
   const published = ls.some((l) => l.published);
   const first = ls[0];
   const where = ls.map((l) => esc(l.conn) + " · " + esc(l.dir || "(racine)")).join(", ");
-  const tip = (published ? "Publié en ligne (WebDAV)" : "Relié à un dépôt WebDAV, pas encore publié") + " : " + where + " — cliquer pour ouvrir le dépôt WebDAV";
-  return `<span class="classeur-webdav${published ? " on" : ""}" role="button" tabindex="0" data-webdav-open="${esc(first.conn)}" data-webdav-dir="${esc(first.dir || "")}" title="${tip}">${ico("upload", 11)} ${published ? "en ligne" : "relié"}</span>`;
+  const tip = (published ? "Publié en ligne (lab)" : "Relié à un dépôt lab, pas encore publié") + " : " + where + " — cliquer pour ouvrir le dépôt lab";
+  return `<span class="classeur-webdav${published ? " on" : ""}" role="button" tabindex="0" data-webdav-open="${esc(first.conn)}" data-webdav-dir="${esc(first.dir || "")}" title="${tip}">${ico("flask", 11)} ${published ? "en ligne" : "relié"}</span>`;
 }
 
 // Petit glyphe spoke (12px) pour les pieds de carte et les actions de survol (NAV_ICO.spokes est en 24).
@@ -1204,7 +1204,7 @@ const ICO_SPOKE_SM = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none
 // au survol. Vit DANS la carte-bouton : un clic dessus ouvre le détail (où le lien est montré en grand).
 function spokeBadgeHTML(p) {
   const s = (p.spoke_ref || "").trim(); if (!s) return "";
-  return `<span class="classeur-spk" title="Spoke référent : ${esc(s)} · maillon de la chaîne WebDAV → git → spoke">${ICO_SPOKE_SM}<span>${esc(s)}</span></span>`;
+  return `<span class="classeur-spk" title="Spoke référent : ${esc(s)} · maillon de la chaîne lab → git → spoke">${ICO_SPOKE_SM}<span>${esc(s)}</span></span>`;
 }
 
 // openWebDAVDeposit : saute à la vue Dépôt WebDAV sur la bonne connexion, en demandant de focaliser
@@ -1712,7 +1712,7 @@ async function renderSpokeRefBar(name) {
       <span class="pcx-node spkx-node" title="${esc(mission || cur)}">${SICO}<span class="pcx-nname">${esc(cur)}</span></span>
     </div>
     ${missionRow}${warnRow}
-    <div class="spkx-foot"><span class="spkx-meta">${metaBits.join("")}</span><span class="spkx-hint muted">maillon de la chaîne WebDAV → git → spoke</span></div>
+    <div class="spkx-foot"><span class="spkx-meta">${metaBits.join("")}</span><span class="spkx-hint muted">maillon de la chaîne lab → git → spoke</span></div>
   </div>`;
   const e = el("spkx-edit"); if (e) e.onclick = () => spokePickerModal(name, cur, refresh);
   const u = el("spkx-unlink"); if (u) u.onclick = async () => {
@@ -1748,7 +1748,7 @@ async function spokePickerModal(projectName, cur, onDone) {
     ? spokes.map(item).join("")
     : `<div class="pcx-empty">Aucun spoke désigné sur ce poste. Désignez un dépôt comme SPOKE dans le menu <b>SPOKES</b> pour pouvoir le relier.</div>`;
   openModal(`Spoke référent de « ${esc(projectName)} »`, `<div class="spk-pickwrap">
-    <p class="sub" style="margin-top:0">Le spoke à ouvrir en premier quand un agent travaille sur ce dépôt · maillon « chaîne WebDAV → git → spoke ».</p>
+    <p class="sub" style="margin-top:0">Le spoke à ouvrir en premier quand un agent travaille sur ce dépôt · maillon « chaîne lab → git → spoke ».</p>
     <div class="spk-picklist">${(cur ? noneItem : "") + listHTML}</div>
   </div>`, null);
   if (el("modal-ok")) el("modal-ok").classList.add("hidden");

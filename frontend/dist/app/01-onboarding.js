@@ -8,7 +8,7 @@ function setupStepper(pinDone) {
 }
 // obShow affiche un seul panneau du tunnel et cache les autres.
 function obShow(which) {
-  const map = { pin: "panel-pin", provider: "panel-provider", connect: "connect-form", "2fa": "panel-2fa", github: "github-form" };
+  const map = { pin: "panel-pin", recover: "panel-recover", provider: "panel-provider", connect: "connect-form", "2fa": "panel-2fa", github: "github-form" };
   Object.values(map).forEach((id) => { const n = el(id); if (n) n.hidden = true; });
   const node = el(map[which]); if (node) node.hidden = false;
 }
@@ -38,9 +38,14 @@ async function showOnboarding() {
     const btn = el("pin-next"); btn.disabled = true; btn.textContent = "…";
     try { await App().SetPin("", p1); pinDone = true; }
     catch (e) { err.textContent = cleanErr(e); err.classList.remove("hidden"); btn.disabled = false; btn.textContent = "Continuer"; return; }
-    gotoProvider();
+    // Inter-étape (1.24.9) : le PIN vient d'être posé (session ouverte) → on propose de RÉCUPÉRER un
+    // environnement existant depuis lab avant d'en configurer un neuf. Une restauration réussie recharge
+    // l'app (tout est reconstruit) ; sinon « Nouvelle installation » poursuit vers la connexion git.
+    gotoRecover();
   };
 
+  // Inter-étape — récupérer depuis lab OU nouvelle installation.
+  function gotoRecover() { setupStepper(true); obShow("recover"); }
   // Étape 2 — choix du fournisseur, puis la connexion correspondante.
   function gotoProvider() { setupStepper(true); obShow("provider"); }
   function gotoConnect() {
@@ -56,6 +61,11 @@ async function showOnboarding() {
   document.querySelectorAll("#panel-provider [data-provider]").forEach((b) => {
     b.onclick = () => (b.dataset.provider === "github" ? gotoGitHub() : gotoConnect());
   });
+
+  // Inter-étape « récupérer depuis lab » : lance le flux de restauration (liaison WebDAV → liste →
+  // restauration → reload). « Nouvelle installation » enchaîne sur le choix du fournisseur git.
+  { const r = el("ob-recover"); if (r) r.onclick = () => labRecoverFlow({ onRestored: () => location.reload() }); }
+  { const f = el("ob-fresh"); if (f) f.onclick = () => gotoProvider(); }
 
   // Connexion GitHub : jeton personnel collé (SituLab ne peut pas le créer via l'API).
   el("github-form").onsubmit = async (ev) => {

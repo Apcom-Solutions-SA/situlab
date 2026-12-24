@@ -2,6 +2,38 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.25.1] — 2026-12-24
+
+Renommage d'interface : la catégorie de connexion **« WebDAV » devient « lab »**, au même rang que **git** et **cloud**. Socle sécurité du moteur inchangé.
+
+### Modifié
+
+- **« WebDAV » → « lab » dans toute l'interface.** Un jeton lab.apcom ouvre l'accès **WebDAV** *et* l'**API** ; le nommer « WebDAV » était réducteur. Le menu latéral, la vue, la section de réglages (**« Connexions lab »**), les pastilles de santé, le plateau résident et le lanceur de job (« Dire bonjour ») parlent désormais de **lab**. Les mentions du **transport** WebDAV/HTTPS et l'accès **cloud** par WebDAV (kDrive) sont conservés — ce sont des protocoles, pas la catégorie.
+- **Nouveau picto « lab »** (fiole/erlenmeyer), cohérent avec les icônes git et cloud, partout où apparaît la connexion lab.
+- **Présentation de lab** ajoutée dans Réglages ▸ Connexions lab : un seul jeton ouvre WebDAV + API.
+
+## [1.25.0] — 2026-12-24
+
+Refonte des **sauvegardes d'environnement vers lab.apcom : « sans secret »**, avec les correctifs de récupération préparés sous 1.24.9 (jamais publiés séparément, consolidés ici). Socle sécurité du moteur inchangé.
+
+### Sécurité
+
+- **Les sauvegardes lab ne contiennent plus aucun secret.** Une sauvegarde est désormais une **cartographie** (réglages non secrets + URL distante de chaque dépôt local) ; jetons, clés et mots de passe **restent dans le trousseau local et ne quittent jamais la machine**. Correction du vrai défaut de restauration : les sauvegardes étaient scellées sous le **secret du jeton WebDAV**, si bien que régénérer ce jeton — ce que conseillait la procédure de secours — rendait toute restauration impossible (`cipher: message authentication failed`).
+- **Clé de déchiffrement = le PIN.** Chaque sauvegarde est scellée par une clé de backup aléatoire (BK), elle-même déposée sur le lab **enveloppée sous (PIN + poivre servi par le lab)**. Changer de **jeton** ou de **PIN** ne casse plus jamais une restauration ; le lab ne voit jamais le PIN ni la BK en clair. Crypto réutilisant les primitives existantes (SealBlob/OpenBlob), **aucune primitive nouvelle**.
+
+### Ajouté
+
+- **Récupération guidée sur machine neuve.** La restauration demande le **PIN du poste d'origine** (déchiffrement), applique la cartographie, puis ouvre un **assistant de reconstruction** : recoller un jeton neuf par connexion et **re-cloner les dépôts depuis l'atelier** en un clic. Point d'entrée dans l'onboarding (après le PIN) et dans « Actions nécessaires ».
+
+### Corrigé
+
+- **Modale « Récupérer depuis lab » illisible et trop haute** (préparé en 1.24.9) : lignes fondues dans la carte → fond/bordure/texte contrastés ; hauteur bornée avec défilement interne.
+- **Instance de test isolée (`SITULAB_CONFIG_DIR`) ne touche plus l'autostart global de l'OS** (préparé en 1.24.9) : une instance lancée depuis un autre dossier ne détourne ni n'efface plus l'entrée de démarrage `HKCU…\Run\SituLab` de l'installation principale.
+
+### Lab
+
+- Contrat backup **2.3** côté lab.apcom : `GET /api/espace/backup/pepper` (poivre du membre) et `PUT`/`GET /api/espace/backup/key` (BK enveloppée), rangés par **identité membre** (survivent à la régénération du jeton), hors de la rétention 10/10.
+
 ## [1.24.8] — 2026-12-18
 
 Patch d'affichage (suite de 1.24.7). Socle sécurité inchangé (Go 1.27.5).

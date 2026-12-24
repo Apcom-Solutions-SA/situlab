@@ -27,7 +27,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -164,31 +163,10 @@ type LabBackupIndex struct {
 	Backups []LabBackupItem `json:"backups"`
 }
 
-// LabBackupRestoreResult : issue d'une récupération (download + déchiffrement cœur + application).
-type LabBackupRestoreResult struct {
-	Conn       string   `json:"conn"`
-	ID         string   `json:"id"`
-	Size       int64    `json:"size"`
-	SHA256     string   `json:"sha256,omitempty"`
-	Categories []string `json:"categories,omitempty"`
-}
-
 // sha256Hex renvoie l'empreinte hexadécimale d'un blob (intégrité).
 func sha256Hex(b []byte) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
-}
-
-// settingsFingerprint : empreinte du CLAIR (config exportable + trousseau brut sur disque) pour sauter un
-// push si rien n'a changé. Le chiffré change à chaque fois (sel/nonce aléatoires) : on ne peut pas s'y
-// fier ; on hache le clair en amont.
-func settingsFingerprint(cfgBytes []byte) string {
-	h := sha256.New()
-	h.Write(cfgBytes)
-	if kr, err := os.ReadFile(keyring.Path()); err == nil {
-		h.Write(kr)
-	}
-	return hex.EncodeToString(h.Sum(nil))
 }
 
 // SettingsBackupCfg renvoie le réglage courant de la sauvegarde des réglages vers lab (jamais nil).
@@ -226,9 +204,10 @@ func (s *Service) SetSettingsBackup(conn string, enabled bool) error {
 	return nil
 }
 
-// LabBackupPush pousse une copie chiffrée de l'environnement complet vers lab. name = libellé d'affichage
-// (assaini côté lab). force=false saute si rien n'a changé depuis le dernier push. conn vide = connexion
-// configurée (SettingsBackup.Conn). Nécessite une session déverrouillée (DEK pour sceller le trousseau).
+// LabBackupPush pousse une CARTOGRAPHIE chiffrée (SANS secret) de l'environnement vers lab. name =
+// libellé d'affichage (assaini côté lab). force=false saute si la cartographie n'a pas changé depuis le
+// dernier push. conn vide = connexion configurée (SettingsBackup.Conn). Session déverrouillée requise
+// (DEK → clé de backup BK). Aucun secret ne part : ils restent au trousseau local (modèle 1.25.0).
 func (s *Service) LabBackupPush(conn, name string, force bool) (*LabBackupPushResult, error) {
 	dek, err := s.sessionDEK()
 	if err != nil {
@@ -246,27 +225,29 @@ func (s *Service) LabBackupPush(conn, name string, force bool) (*LabBackupPushRe
 	if err != nil {
 		return nil, err
 	}
-	cats := normalizeCats(nil) // environnement complet
-	subset, keepIDs := buildConfigSubset(cur, cats)
-	cfgBytes, err := json.Marshal(subset)
+	cb, err := s.buildCarto(cur)
 	if err != nil {
 		return nil, err
 	}
-	fp := settingsFingerprint(cfgBytes)
+	// Empreinte du CLAIR (config + dépôts), hors horodatage, pour sauter un push inchangé.
+	fpSrc, err := json.Marshal(struct {
+		C json.RawMessage `json:"c"`
+		R []RepoCarto     `json:"r"`
+	}{cb.Config, cb.Repos})
+	if err != nil {
+		return nil, err
+	}
+	fp := sha256Hex(fpSrc)
 	if !force && cur.SettingsBackup != nil && cur.SettingsBackup.LastHash == fp && cur.SettingsBackup.LastRun != "" {
 		return &LabBackupPushResult{Conn: sc.Name, Skipped: true}, nil
 	}
-	kr, err := keyring.BuildExport(dek, pass, keepIDs)
+	bkHex, err := s.backupKeyHex(dek)
 	if err != nil {
 		return nil, err
 	}
-	inner, err := keyring.MakeBundle(cfgBytes, cats, kr)
-	if err != nil {
-		return nil, err
-	}
-	// Le .slbak porte le Config en CLAIR (non secret mais structurel) : on SCELLE l'intégralité dans une
-	// enveloppe opaque avant l'envoi — lab ne doit jamais lire le contenu. Clé = secret du jeton WebDAV.
-	blob, err := keyring.SealBlob(pass, inner)
+	// On scelle la cartographie sous la BK (jamais sous le jeton WebDAV) : changer de jeton n'empêche
+	// plus jamais le déchiffrement. Clé = BK, rangée chiffrée au trousseau local.
+	blob, err := sealCarto(bkHex, cb)
 	if err != nil {
 		return nil, err
 	}
@@ -297,10 +278,11 @@ func (s *Service) LabBackupPush(conn, name string, force bool) (*LabBackupPushRe
 	echoPurged := int(rawInt(raw, "purged", "pruned"))
 	echoKeep := int(rawInt(raw, "keep", "retention", "max"))
 	local := sha256Hex(blob)
-	if echoSHA != "" && !strings.EqualFold(echoSHA, local) {
+	// Ne comparer que si l'écho est une empreinte sha256 COMPLÈTE (la liste renvoie parfois un préfixe court).
+	if echoSHA != "" && len(echoSHA) == 64 && !strings.EqualFold(echoSHA, local) {
 		return nil, errors.New("intégrité : l'empreinte renvoyée par lab ne correspond pas au blob envoyé")
 	}
-	// Traces non sensibles (dernier push) — on recharge pour ne pas écraser Enabled/Conn.
+	// Traces non sensibles (dernier push) — on recharge pour ne pas écraser Enabled/Conn/KeyUp.
 	s.ioMu.Lock()
 	if c2, e := config.Load(); e == nil {
 		if c2.SettingsBackup == nil {
@@ -368,13 +350,16 @@ func (s *Service) labBackupAltID(base, user, pass, id string) string {
 	return ""
 }
 
-// LabBackupRestore télécharge UNE sauvegarde chiffrée, VÉRIFIE son intégrité (sha256/ETag) puis la
-// DÉCHIFFRE dans le cœur et l'applique (ImportConfig). La clé est dérivée du jeton WebDAV ; le clair ne
-// transite jamais par un chemin agent. Sur un poste configuré : session déverrouillée requise (fusion sous
-// la DEK locale, le PIN local ne change pas).
-func (s *Service) LabBackupRestore(conn, id string) (*LabBackupRestoreResult, error) {
+// LabBackupRestore télécharge UNE cartographie chiffrée, l'OUVRE avec la clé de backup (BK) — elle-même
+// dérivée du PIN de la sauvegarde + du poivre lab — applique la config NON SECRÈTE et renvoie le PLAN de
+// reconstruction (connexions à recoller, dépôts à re-cloner). AUCUN secret n'est importé : le backup n'en
+// contient pas (modèle 1.25.0). Session déverrouillée requise (l'application ré-ancre la politique).
+func (s *Service) LabBackupRestore(conn, id, sourcePIN string) (*LabRecoverPlan, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, errors.New("identifiant de sauvegarde requis")
+	}
+	if strings.TrimSpace(sourcePIN) == "" {
+		return nil, errors.New("PIN de la sauvegarde requis")
 	}
 	cur, err := config.Load()
 	if err == nil && strings.TrimSpace(conn) == "" && cur.SettingsBackup != nil {
@@ -384,7 +369,25 @@ func (s *Service) LabBackupRestore(conn, id string) (*LabBackupRestoreResult, er
 	if err != nil {
 		return nil, err
 	}
-	status, hdr, data, err := labfileDo(http.MethodGet, base, user, pass, "/api/espace/backup/"+url.PathEscape(id), nil, nil)
+	// La clé de déchiffrement n'est PLUS le jeton WebDAV : c'est la BK, déposée sur le lab enveloppée
+	// sous (PIN ‖ poivre) par le poste source. On récupère le poivre et l'enveloppe, puis on ouvre la BK.
+	pepper, err := labGetPepper(base, user, pass)
+	if err != nil {
+		return nil, err
+	}
+	wrapped, err := labGetWrappedKey(base, user, pass)
+	if err != nil {
+		return nil, err
+	}
+	if len(wrapped) == 0 {
+		return nil, errors.New("aucune clé de récupération déposée sur le lab pour ce compte : la sauvegarde ne peut pas être déchiffrée (le poste source ne l'a jamais déposée, ou la liaison n'était pas active)")
+	}
+	bkHexBytes, err := keyring.OpenBlob(wrapPass(sourcePIN, pepper), wrapped)
+	if err != nil {
+		return nil, errors.New("déchiffrement impossible : PIN de sauvegarde incorrect (ou clé de récupération corrompue)")
+	}
+	bkHex := string(bkHexBytes)
+	status, _, data, err := labfileDo(http.MethodGet, base, user, pass, "/api/espace/backup/"+url.PathEscape(id), nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -392,7 +395,7 @@ func (s *Service) LabBackupRestore(conn, id string) (*LabBackupRestoreResult, er
 		// Le contrat lab peut indexer une sauvegarde par id numérique OU par nom : si l'identifiant fourni
 		// ne résout pas, on cherche son équivalent dans la liste et on réessaie une fois.
 		if alt := s.labBackupAltID(base, user, pass, id); alt != "" && alt != id {
-			status, hdr, data, err = labfileDo(http.MethodGet, base, user, pass, "/api/espace/backup/"+url.PathEscape(alt), nil, nil)
+			status, _, data, err = labfileDo(http.MethodGet, base, user, pass, "/api/espace/backup/"+url.PathEscape(alt), nil, nil)
 			if err != nil {
 				return nil, err
 			}
@@ -402,21 +405,15 @@ func (s *Service) LabBackupRestore(conn, id string) (*LabBackupRestoreResult, er
 	if status < 200 || status >= 300 {
 		return nil, labfileHTTPError(status, data)
 	}
-	local := sha256Hex(data)
-	if etag := strings.Trim(hdr.Get("ETag"), `"`); etag != "" && !strings.EqualFold(etag, local) {
-		return nil, errors.New("intégrité : le blob téléchargé ne correspond pas à son empreinte — restauration refusée")
+	if len(data) == 0 {
+		return nil, errors.New("sauvegarde vide reçue du lab — restauration impossible")
 	}
-	// Ouvre l'enveloppe opaque (clé = secret du jeton WebDAV) → récupère le .slbak, puis applique.
-	inner, err := keyring.OpenBlob(pass, data)
+	cb, err := openCarto(bkHex, data)
 	if err != nil {
-		return nil, fmt.Errorf("déchiffrement de la sauvegarde impossible (jeton WebDAV incorrect ?) : %w", err)
+		return nil, fmt.Errorf("déchiffrement de la sauvegarde impossible : le PIN diffère de celui du poste source, ou le téléchargement est corrompu : %w", err)
 	}
-	b, err := keyring.ParseBundle(inner)
-	if err != nil {
+	if err := s.applyCartoConfig(cb); err != nil {
 		return nil, err
 	}
-	if err := s.ImportConfig(pass, inner); err != nil {
-		return nil, err
-	}
-	return &LabBackupRestoreResult{Conn: sc.Name, ID: id, Size: int64(len(data)), SHA256: local, Categories: normalizeCats(b.Categories)}, nil
+	return s.buildRecoverPlan(cb, sc.Name, id), nil
 }

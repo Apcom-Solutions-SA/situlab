@@ -65,15 +65,3 @@ func TestSHA256Hex(t *testing.T) {
 		t.Fatalf("empreinte hex attendue sur 64 caractères, got %d", len(a))
 	}
 }
-
-// TestSettingsFingerprintChanges : l'empreinte du clair change quand la config change (sauter-si-inchangé).
-func TestSettingsFingerprint(t *testing.T) {
-	f1 := settingsFingerprint([]byte(`{"a":1}`))
-	f2 := settingsFingerprint([]byte(`{"a":2}`))
-	if f1 == f2 {
-		t.Fatal("une config différente doit produire une empreinte différente")
-	}
-	if settingsFingerprint([]byte(`{"a":1}`)) != f1 {
-		t.Fatal("même config → même empreinte")
-	}
-}

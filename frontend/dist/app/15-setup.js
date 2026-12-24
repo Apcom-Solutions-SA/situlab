@@ -194,6 +194,9 @@ async function renderSetup() {
       ${suCard({ st: s.s5 ? "done" : "opt", optional: true, ico: ico("shield", 26), title: "Plan de sauvegarde",
         desc: "Sauvegardez vos dépôts vers un cloud souverain, en clé-en-main.",
         body: `<button class="btn btn-ghost btn-sm" data-go="backup">Aller à BACKUP</button>` })}
+      ${suCard({ st: "opt", optional: true, ico: ico("download", 26), title: "Récupérer depuis lab",
+        desc: "Déjà un environnement SituLab sauvegardé sur lab ? Reconstruisez connexions, dépôts, KERNEL/spokes et politiques. <b>Jeton lab</b> (accès) + <b>votre PIN</b> (déchiffrement) ; les secrets se recollent ensuite, guidé.",
+        body: `<button class="btn btn-ghost btn-sm" id="su-labrecover">${ico("download", 14)} Récupérer depuis lab</button>` })}
     </div>
     <div class="su-foot">
       ${s.done ? `<button class="btn btn-primary" id="su-enter">✓ Entrer dans SituLab</button>` : ""}
@@ -209,6 +212,7 @@ async function renderSetup() {
     renderSetup();
   });
   if (el("su-create")) el("su-create").onclick = () => createRepoTunnel();
+  if (el("su-labrecover")) el("su-labrecover").onclick = () => labRecoverFlow();
   if (el("su-pair")) el("su-pair").onclick = () => navTo("organize");
   if (el("su-enter")) el("su-enter").onclick = () => navTo("kernel");
 }

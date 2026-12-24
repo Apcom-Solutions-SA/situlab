@@ -74,7 +74,7 @@ async function miniHealth() {
   box.innerHTML =
       pill("git", gitTone, healthLabel("git", gitTone, gitBad, gitTotal))
     + pill("cloud", cloudTone, cloudTone === "idle" ? "Cloud ⏳" : healthLabel("cloud", cloudTone, cloudBad, cloudTotal))
-    + pill("sftp", sfTone, sfTone === "idle" ? "WebDAV ⏳" : healthLabel("sftp", sfTone, sfBad, sfTotal));
+    + pill("sftp", sfTone, sfTone === "idle" ? "Lab ⏳" : healthLabel("sftp", sfTone, sfBad, sfTotal));
   box.querySelectorAll("[data-h]").forEach((b) => {
     b.onclick = () => enterFullAt(() => { try { healthReconnect(b.dataset.h, "green"); } catch (_) {} });
   });
@@ -183,7 +183,7 @@ async function renderMini() {
   mini.innerHTML =
     `<div class="mini-conn" id="mini-conn"><span class="mini-conn-load">Vérification des connexions…</span></div>`
     + tabsSec
-    + `<div class="mini-nav">${card2("projects", "accent", "branch", "Dépôt git")}${card2("sftp", "accent", "upload", "Dépôt WebDAV")}${card2("backup", "accent", "shield", "Backup")}</div>`
+    + `<div class="mini-nav">${card2("projects", "accent", "branch", "Dépôt git")}${card2("sftp", "accent", "flask", "Lab")}${card2("backup", "accent", "shield", "Backup")}</div>`
     + `<div class="mini-icons">
         ${miniIco("kernel", "kernel", "repo", "KERNEL")}
         ${miniIco("spokes", "accent", "activity", "Spokes")}

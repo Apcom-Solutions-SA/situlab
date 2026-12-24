@@ -76,3 +76,20 @@ func TestAgentsDocPath(t *testing.T) {
 		t.Fatalf("la fiche doit être à côté de config.json (%q vs %q)", filepath.Dir(p), filepath.Dir(Path()))
 	}
 }
+
+// TestIsolated : une instance n'est « isolée » que si SITULAB_CONFIG_DIR est défini (non vide). C'est le
+// signal qui empêche une instance portable / de test de toucher l'autostart GLOBAL du poste (1.24.9).
+func TestIsolated(t *testing.T) {
+	t.Setenv("SITULAB_CONFIG_DIR", "")
+	if Isolated() {
+		t.Fatal("sans SITULAB_CONFIG_DIR, l'instance n'est pas isolée")
+	}
+	t.Setenv("SITULAB_CONFIG_DIR", "  ")
+	if Isolated() {
+		t.Fatal("une valeur vide (espaces) ne doit pas compter comme isolée")
+	}
+	t.Setenv("SITULAB_CONFIG_DIR", t.TempDir())
+	if !Isolated() {
+		t.Fatal("avec un SITULAB_CONFIG_DIR réel, l'instance doit être isolée")
+	}
+}
