@@ -2,6 +2,14 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.25.3] — 2026-12-25
+
+Accès à la **mini-vue** (le popover résident) depuis le **menu du picto**, pour les bureaux **Linux** où le clic gauche ne l'ouvre pas.
+
+### Corrigé
+
+- **Mini-vue accessible sous Linux (GNOME / Ubuntu).** Le clic gauche sur le picto de la zone de notification ouvre la mini-vue sur Windows et macOS ; sous Linux, l'indicateur (StatusNotifierItem / AppIndicator) n'émet **pas** d'événement « Activate » au clic gauche — il ouvre directement le menu —, si bien que seul l'affichage en grande fenêtre était atteignable. Ajout d'une entrée de menu **« Aperçu rapide »** (en tête) qui affiche la mini-vue sur tous les systèmes. Aucun changement sur Windows/macOS, où le clic gauche continue d'ouvrir directement la mini-vue.
+
 ## [1.25.2] — 2026-12-25
 
 Correctif d'outillage, **sans aucun changement fonctionnel** par rapport à 1.25.1. Republication après l'échec de promotion de `v1.25.1` (job `quality` — gofmt).

@@ -22,7 +22,9 @@ import (
 //
 // Intégration Wails : fyne.io/systray.RunWithExternalLoop s'insère dans la boucle de l'application
 // (nativeStart est non bloquant sur Windows/Linux et se dispatche sur la run-loop partagée sur macOS).
-// Les clics (gauche → mini-vue, menu → fenêtre/verrou/quitter) rappellent l'App, qui pilote la fenêtre.
+// Les clics (gauche → mini-vue quand l'OS l'émet ; menu → aperçu/fenêtre/verrou/quitter) rappellent
+// l'App, qui pilote la fenêtre. Sous Linux (GNOME/AppIndicator) le clic gauche n'émet pas d'« Activate »
+// → l'entrée de menu « Aperçu rapide » est la seule voie fiable vers la mini-vue.
 //
 // Sobriété : les trames d'icône sont écrites UNE fois en fichiers temporaires au démarrage, puis
 // l'animation ne fait que pointer dessus (SetIconFromFilePath) — aucune réécriture disque par trame.
@@ -40,6 +42,7 @@ type trayController struct {
 	wake chan struct{} // réveille l'animateur sur changement d'état
 	done chan struct{} // arrêt
 
+	miMini   *systray.MenuItem // Aperçu rapide (mini-vue depuis le menu — indispensable sous Linux)
 	miOpen   *systray.MenuItem
 	miToggle *systray.MenuItem // Déverrouiller… / Verrouiller (libellé dynamique)
 	miQuit   *systray.MenuItem
@@ -180,6 +183,10 @@ func (t *trayController) onReady() {
 	t.mu.Unlock()
 
 	// Menu (clic droit sur Windows/Linux, barre de menus sur macOS). Clic GAUCHE → mini-vue.
+	// « Aperçu rapide » en tête : donne la mini-vue DEPUIS LE MENU. Sous Linux, le clic gauche
+	// n'émet pas d'« Activate » (SetOnTapped muet) ⇒ c'est la seule voie fiable vers le popover ;
+	// sur Windows/macOS, doublon commode du clic gauche.
+	t.miMini = systray.AddMenuItem("Aperçu rapide", "Afficher la mini-vue de SituLab")
 	t.miOpen = systray.AddMenuItem("Ouvrir la fenêtre", "Ouvrir SituLab en grand")
 	t.miToggle = systray.AddMenuItem("Déverrouiller…", "Déverrouiller la session avec le PIN")
 	systray.AddSeparator()
@@ -217,6 +224,10 @@ func (t *trayController) handleClicks() {
 		select {
 		case <-t.done:
 			return
+		case <-t.miMini.ClickedCh:
+			if t.app != nil {
+				t.app.showMini()
+			}
 		case <-t.miOpen.ClickedCh:
 			if t.app != nil {
 				t.app.showFull()
