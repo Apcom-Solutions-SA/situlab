@@ -2,6 +2,14 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.25.2] — 2026-12-25
+
+Correctif d'outillage, **sans aucun changement fonctionnel** par rapport à 1.25.1. Republication après l'échec de promotion de `v1.25.1` (job `quality` — gofmt).
+
+### Corrigé
+
+- **Fins de ligne de `internal/config/config_test.go` remises en LF.** Le fichier avait été figé en CRLF (normalisation d'EOL maladroite), ce que `gofmt` du job `quality` refuse (bloquant) lors de la promotion en vitrine. Aucun autre fichier n'était concerné ; le contenu du test est inchangé.
+
 ## [1.25.1] — 2026-12-24
 
 Renommage d'interface : la catégorie de connexion **« WebDAV » devient « lab »**, au même rang que **git** et **cloud**. Socle sécurité du moteur inchangé.
