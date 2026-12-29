@@ -37,6 +37,7 @@ var allOps = []string{
 	OpLabdataCapabilities, OpLabdataSchemaRequest, OpLabdataSchemaStatus, OpLabdataFile,
 	OpLabManifest, OpLabFileRead, OpLabFileWrite, OpLabFileMove, OpLabFileDelete,
 	OpJournalRead, OpJournalLevel, OpJournalClear,
+	OpNavStatus, OpNavTabs, OpNavShares, OpNavPage, OpNavShareRead, OpNavRelay,
 }
 
 type cls struct {
@@ -121,6 +122,12 @@ var goldenCls = map[string]cls{
 	"journal.clear":            {false, "user_admin", "admin"},
 	"journal.level":            {false, "user_admin", "admin"},
 	"journal.read":             {false, "user_admin", "admin"},
+	"nav.page":                 {false, "user_admin", "admin"},
+	"nav.relais":               {false, "user_admin", "admin"},
+	"nav.share-read":           {false, "user_admin", "admin"},
+	"nav.shares":               {false, "user_admin", "admin"},
+	"nav.status":               {false, "user_admin", "admin"},
+	"nav.tabs":                 {false, "user_admin", "admin"},
 	"kernel.contents":          {false, "user_admin", "admin"},
 	"labdata.agent":            {false, "user_admin", "admin"},
 	"labdata.health":           {false, "user_admin", "admin"},

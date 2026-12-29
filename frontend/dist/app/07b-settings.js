@@ -9,18 +9,19 @@ async function renderSettings() {
     { k: "corpus", label: "CORPUS (clouds)", d: "Le menu des clouds de fichiers souverains." },
     { k: "backup", label: "BACKUP", d: "Le menu des sauvegardes git → cloud." },
     { k: "sftp", label: "Lab", d: "Le menu lab.apcom (maquettes en ligne) et la mise à jour depuis un dépôt git lié." },
+    { k: "nav", label: "Navigateur", d: "L'onglet Navigateur, la pastille Web et les adresses web des projets. Masquer ne coupe pas le dialogue : pour cela, choisissez « Jamais » dans Navigateur." },
   ];
   // « Agent IA » est sorti des Réglages (v1.17) → entrée du menu principal (voir renderAssistantIA).
   // « Aide » est entrée dans les Réglages (v1.17) → onglet ci-dessous, à la place de l'entrée de menu.
-  const navItems = [["secu", `${ico("lock", 15)} Compte & sécurité`], ["conn", `${ico("link", 15)} Connexions git`], ["cloud", `${ico("cloud", 15)} Connexions cloud`], ["sftp", `${ico("flask", 15)} Connexions lab`], ["app", `${ico("palette", 15)} Apparence`], ["modules", `${ico("puzzle", 15)} Modules`],
-    ["diag", `${ico("activity", 15)} Diagnostic`], ["journal", `${ico("activity", 15)} Journaux`], ["help", `${ico("help", 15)} Aide`], ["about", `${ico("info", 15)} À propos`]];
+  const navItems = [["secu", `${ico("lock", 15)} Compte & sécurité`], ["conn", `${ico("link", 15)} Connexions git`], ["cloud", `${ico("cloud", 15)} Connexions cloud`], ["sftp", `${ico("flask", 15)} Connexions lab`], ["nav", `${ico("globe", 15)} Navigateur`], ["app", `${ico("palette", 15)} Apparence`], ["modules", `${ico("puzzle", 15)} Modules`],
+    ["diag", `${ico("activity", 15)} Diagnostic`], ["journal", `${ico("activity", 15)} Journaux`], ["help", `${ico("help", 15)} Aide`], ["about", `${ico("info", 15)} À propos`]].filter(([k]) => k !== "nav" || navShown());
   let setTab = "secu";
   try { setTab = localStorage.getItem("situlab.settab") || "secu"; } catch (_) {}
   // Garde-fou : un onglet mémorisé qui n'existe plus (ex. « osbox » retiré en 1.17) laisserait la page
   // vide → on retombe sur « secu ».
-  if (!navItems.some(([k]) => k === setTab)) setTab = "secu";
   // Une pastille de santé (ou un lien) peut demander à ouvrir un onglet précis des Réglages.
   if (state.settabTarget) { setTab = state.settabTarget; state.settabTarget = null; }
+  if (!navItems.some(([k]) => k === setTab)) setTab = "secu";
   el("view").innerHTML = `
     <div class="view-head"><div class="view-title"><span class="vt-ico vt-settings">⚙</span>Réglages</div></div>
     <div class="set-layout">
@@ -29,7 +30,7 @@ async function renderSettings() {
 
     <section class="set-sec set-panel" data-panel="journal"><div class="set-sec-h">${ico("activity", 15)} Journaux</div>
       <div class="set-sec-d">Trace <b>locale</b> des opérations (surface, succès/échec, durée). Elle reste sur ce poste, n'est <b>jamais envoyée</b>, et ne contient aucun secret. Utile pour comprendre ce qu'un agent a fait, ou pourquoi un geste de fond (sauvegarde, attestation) a échoué sans le dire.</div>
-      <div class="set-row"><div class="set-row-l">Niveau d'enregistrement <small>« échecs » suffit au quotidien ; « tout » pour diagnostiquer</small></div>
+      <div class="set-row"><div class="set-row-l">Niveau d'enregistrement <small>« échecs » suffit au quotidien ; « tout » pour diagnostiquer. Les purges d'agents IA et les échanges avec le navigateur sont toujours tracés, sauf « désactivé »</small></div>
         <div class="set-row-c"><select id="jnl-level" class="select">
           <option value="off">désactivé</option>
           <option value="errors">échecs seulement</option>
@@ -86,6 +87,8 @@ async function renderSettings() {
       <button class="btn btn-ghost btn-sm" id="sc-add-sftp" style="margin-top:10px">${ico("plus", 14)} Ajouter une connexion lab</button>
     </section>
 
+    ${navPanelHTML()}
+
     <section class="set-sec set-panel" data-panel="app"><div class="set-sec-h">${ico("palette", 15)} Apparence &amp; affichage</div>
       <div class="set-row"><div class="set-row-l">Thème</div>
         <div class="set-row-c"><div class="seg" role="group" aria-label="Thème">
@@ -121,7 +124,7 @@ async function renderSettings() {
     </section>
 
     <section class="set-sec set-panel" data-panel="diag"><div class="set-sec-h">${ico("activity", 15)} Diagnostic</div>
-      <div class="set-sec-d">L'état de SituLab sur ce poste en un coup d'œil : git, PIN, session, connexions, coffre, signature.</div>
+      <div class="set-sec-d">L'état de SituLab sur ce poste en un coup d'œil : git, PIN, session, connexions, navigateur, coffre, signature.</div>
       <div id="diag-creds"><div class="muted">Vérification…</div></div>
     </section>
 
@@ -160,6 +163,7 @@ async function renderSettings() {
   };
   document.querySelectorAll(".set-navbtn").forEach((b) => b.onclick = () => showTab(b.dataset.settab));
   showTab(setTab);
+  renderNavPanel();
 
   // « Comprendre git » reste un accès primaire ; jetons et utilisateurs sont PAR connexion (ci-dessous).
   if (el("go-git")) el("go-git").onclick = () => navTo("git");
@@ -180,14 +184,14 @@ async function renderSettings() {
   document.querySelectorAll("[data-th]").forEach((b) => b.onclick = () => { writeTheme(b.dataset.th); applyTheme(b.dataset.th); renderSettings(); });
   document.querySelectorAll("[data-zoom]").forEach((b) => b.onclick = () => { writeZoom(b.dataset.zoom); applyZoom(b.dataset.zoom); renderSettings(); });
   // Onglet Modules : préréglages + bascules → persisté au cœur, appliqué immédiatement (menus + git avancé).
-  const refreshMods = async () => { state.modules = await App().Modules().catch(() => ({})); if (typeof applyModules === "function") applyModules(); };
+  const refreshMods = async () => { state.modules = await App().Modules().catch(() => ({})); if (typeof applyModules === "function") applyModules(); paintNavPill(); };
   document.querySelectorAll("#mod-rows input[data-mod]").forEach((c) => c.onchange = async () => {
     try { await App().SetModule(c.dataset.mod, c.checked); await refreshMods(); renderSettings(); }
     catch (e) { toast(cleanErr(e), "err"); }
   });
   document.querySelectorAll("#mod-presets [data-mpreset]").forEach((b) => b.onclick = async () => {
     const all = {}; MODULE_GROUPS.forEach((g) => all[g.k] = true);
-    const target = b.dataset.mpreset === "essentiel" ? { ...all, agents: false, git_advanced: false, spokes: false } : all;
+    const target = b.dataset.mpreset === "essentiel" ? { ...all, agents: false, git_advanced: false, spokes: false, nav: false } : all;
     try { await App().SetModules(target); await refreshMods(); toast("Préréglage appliqué", "ok"); renderSettings(); }
     catch (e) { toast(cleanErr(e), "err"); }
   });
@@ -327,88 +331,6 @@ async function renderSettings() {
   renderDiagnostic();
 }
 
-// fmtAgentSize : poids lisible d'un dossier d'agent (toujours affiché, retour #14).
-function fmtAgentSize(b) {
-  b = b || 0;
-  if (b >= 1048576) return (b / 1048576).toFixed(b >= 10485760 ? 0 : 1) + " Mo";
-  if (b >= 1024) return Math.round(b / 1024) + " Ko";
-  return b + " o";
-}
-// fmtAgentDate : date de dernière purge (unix s) en JJ.MM.AAAA HH:MM, ou « jamais ».
-function fmtAgentDate(u) {
-  if (!u) return "jamais purgé";
-  const d = new Date(u * 1000), p = (n) => String(n).padStart(2, "0");
-  return `dernière purge : ${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
-// renderAgentPurge : liste les agents IA détectés sur ce poste avec leur poids (toujours affiché) et la
-// date de dernière purge ; chaque agent présent propose une remise à blanc franche (retour #14).
-async function renderAgentPurge() {
-  const box = el("agent-purge-list"); if (!box) return;
-  let agents = [];
-  try { agents = (await App().Agents()) || []; }
-  catch (e) { box.innerHTML = `<div class="callout warn">${esc(cleanErr(e))}</div>`; return; }
-  if (!agents.length) { box.innerHTML = `<p class="sub">Aucun agent IA connu n'est géré pour l'instant.</p>`; return; }
-  let closeKeys = [];
-  try { closeKeys = (await App().AgentClosePurgeKeys()) || []; } catch (_) {}
-  box.innerHTML = agents.map((a) => {
-    const meta = a.present
-      ? `<span class="agp-size">${fmtAgentSize(a.size_bytes)}</span> · <span class="agp-when">${esc(fmtAgentDate(a.last_purge_unix))}</span>`
-      : `<span class="agp-absent">non détecté sur ce poste</span>`;
-    const act = a.present
-      ? `<div class="agp-acts">
-          <label class="agp-closetog" title="Proposer la purge de cet agent à la fermeture de SituLab">
-            <input type="checkbox" class="agp-close" data-agclose="${esc(a.key)}"${closeKeys.indexOf(a.key) >= 0 ? " checked" : ""}> à la fermeture</label>
-          <button class="btn btn-ghost btn-sm btn-danger" data-agpurge="${esc(a.key)}">Purger…</button></div>`
-      : "";
-    return `<div class="agp-row">
-      <div class="agp-main"><div class="agp-name">${ico("robot", 14)} ${esc(a.name)}</div>
-        <div class="agp-meta">${meta}</div>
-        <div class="agp-dir" title="${esc(a.dir)}">${esc(a.dir)}</div></div>
-      ${act}</div>`;
-  }).join("");
-  box.querySelectorAll("[data-agpurge]").forEach((b) => b.onclick = () => {
-    const a = agents.find((x) => x.key === b.dataset.agpurge); if (a) agentPurgeModal(a);
-  });
-  box.querySelectorAll("[data-agclose]").forEach((c) => c.onchange = async () => {
-    try { await App().SetAgentClosePurge(c.dataset.agclose, c.checked); toast(c.checked ? "Purge proposée à la fermeture" : "Purge à la fermeture retirée", "ok"); }
-    catch (e) { toast(cleanErr(e), "err"); c.checked = !c.checked; }
-  });
-}
-
-// agentPurgeModal : confirmation textuelle (« EFFACER », parité avec l'effacement SituLab) avant la
-// remise à blanc d'un agent. Dit clairement ce qui est GARDÉ (login + fonctionnement) et ce qui PART.
-function agentPurgeModal(a) {
-  openModal(`Purger les données de « ${esc(a.name)} » ?`, `<div class="field">
-    <div class="callout warn"><b>Action irréversible.</b> Le dossier <code>${esc(a.dir)}</code> repart à blanc. ${a.note ? esc(a.note) : ""}</div>
-    <div class="agp-tree-h">Ce qui sera touché <span class="muted">(dossiers et fichiers de premier niveau)</span></div>
-    <div class="agp-tree" id="agp-tree"><div class="skeleton"></div></div>
-    <label>Pour confirmer, tapez <b>PURGER</b><input id="agp-confirm" placeholder="PURGER" autocomplete="off" /></label>
-    <div class="inline-error hidden" id="agp-error"></div></div>`, async () => {
-    const er = el("agp-error");
-    const val = (el("agp-confirm").value || "").trim().toUpperCase();
-    if (val !== "PURGER") { er.textContent = "Tapez PURGER pour confirmer."; er.classList.remove("hidden"); return; }
-    agentPurgeRun(a); // bascule vers l'écran de SUIVI vivant (la purge se lance là, pas de bulle)
-  });
-  el("modal-ok").textContent = "Purger définitivement"; el("modal-ok").classList.add("danger-btn");
-  // Arbre des entrées de premier niveau (gardé / effacé + poids) : chargé après ouverture.
-  (async () => {
-    let entries = [];
-    try { entries = (await App().AgentPurgePreview(a.key)) || []; } catch (_) {}
-    const box = el("agp-tree"); if (!box) return;
-    if (!entries.length) { box.innerHTML = `<p class="sub">Dossier vide ou illisible.</p>`; return; }
-    const row = (e) => `<div class="agp-tnode ${e.kept ? "keep" : "wipe"}">
-      <span class="agp-tic">${e.is_dir ? ico("folder", 14) : ico("file", 14)}</span>
-      <span class="agp-tname" title="${esc(e.name)}">${esc(e.name)}${e.is_dir ? "/" : ""}</span>
-      <span class="agp-tsize">${fmtAgentSize(e.size_bytes)}</span>
-      <span class="agp-ttag">${e.kept ? "gardé" : "effacé"}</span></div>`;
-    const wipe = entries.filter((e) => !e.kept), kept = entries.filter((e) => e.kept);
-    box.innerHTML =
-      (wipe.length ? `<div class="agp-tgroup wipe">Sera effacé</div>${wipe.map(row).join("")}` : "") +
-      (kept.length ? `<div class="agp-tgroup keep">Gardé (login + fonctionnement)</div>${kept.map(row).join("")}` : "");
-  })();
-}
-
 // renderDiagnostic : diagnostic VIVANT (1.9.4) — une liste de contrôles lisibles (git, PIN, session,
 // connexions, coffre OS, signature, autres accès git) avec statut, explication et action quand utile.
 async function renderDiagnostic() {
@@ -427,17 +349,38 @@ async function renderDiagnostic() {
   rows.push(row("info", "Connexions",
     `${doc.instances} serveur(s) git · ${nClouds} cloud(s) CORPUS configuré(s).`,
     `<span class="diag-links"><button class="lnk" data-gototab="conn">Git ›</button><button class="lnk" data-gototab="cloud">Cloud ›</button></span>`));
+  // Navigateur : même lecture que la pastille « Web », et même mise à jour en direct (21-nav.js).
+  const navRow = async () => {
+    try {
+      const d = navDiag(await App().NavState());
+      return row(d.state, "Navigateur", esc(d.text), `<button class="lnk" data-gototab="nav">Navigateur ›</button>`);
+    } catch (_) { return ""; }
+  };
+  if (navShown()) rows.push(`<div id="diag-nav" style="display:contents">${await navRow()}</div>`);
   rows.push(doc.vault_residual ? row("warn", "Coffre Windows", `${doc.vault_residual} jeton(s) encore dans l'ancien coffre OS, ils seront migrés automatiquement au prochain déverrouillage.`) : row("ok", "Coffre Windows", "Aucun jeton résiduel."));
   rows.push(doc.sign_test_root
     ? row("warn", "Signature de garantie", "Racine de TEST embarquée, la vraie racine de gouvernance n'est pas installée (les sceaux ne sont pas vérifiables réellement).")
     : row("ok", "Signature de garantie", "Automatique : chaque commit et chaque promotion créés via SituLab sont signés par le service APCOM (clé jamais sur le poste). Le sceau se lit dans l'historique."));
   dc.innerHTML = `<div class="diag-list">${rows.join("")}</div>`;
   // Liens « Connexions » → onglet correspondant des Réglages (navigation contextuelle).
-  dc.querySelectorAll("[data-gototab]").forEach((b) => b.onclick = () => { const t = document.querySelector(`.set-navbtn[data-settab="${b.dataset.gototab}"]`); if (t) t.click(); });
+  const wireGoto = (root) => root.querySelectorAll("[data-gototab]").forEach((b) => b.onclick = () => { const t = document.querySelector(`.set-navbtn[data-settab="${b.dataset.gototab}"]`); if (t) t.click(); });
+  wireGoto(dc);
+  state.refreshNavDiag = async () => {
+    const html = await navRow(), box = el("diag-nav");
+    if (box) { box.innerHTML = html; wireGoto(box); }
+  };
 }
 
 // renderSettingsClouds : liste et administre les connexions cloud dans les Réglages (1.11). La vue
 // d'exploration des fichiers reste dans CORPUS ; ici on ajoute, règle l'accès IA/PIN et retire.
+// jnlState : classe et libellé de l'état d'une entrée du journal.
+function jnlState(e) {
+  if (!e.ok) return ["jnl-err", "échec"];
+  if (e.status === "partial") return ["jnl-warn", "partiel"];
+  if (e.status === "missed") return ["jnl-warn", "non réalisée"];
+  return ["jnl-ok", "succès"];
+}
+
 // renderJournalPanel : onglet « Journaux » des Réglages — niveau d'enregistrement + liste des dernières
 // entrées du journal local (lecture seule, aucun secret) + effacement. Tout vit sur le poste.
 async function renderJournalPanel() {
@@ -457,10 +400,12 @@ async function renderJournalPanel() {
       if (!ents || !ents.length) { box.innerHTML = `<div class="jnl-empty">Aucune opération enregistrée pour ce filtre.</div>`; return; }
       box.innerHTML = ents.map((e) => {
         const t = String(e.t || "").replace("T", " ").slice(0, 19);
-        const cls = e.ok ? "jnl-ok" : "jnl-err";
+        const [cls, label] = jnlState(e);
+        const detail = (e.detail || []).map((d) => `<span class="jnl-d">${esc(d)}</span>`).join("");
+        const dur = e.ms >= 1000 ? ` · ${Math.round(e.ms / 1000)} s` : "";
         const err = e.err ? `<span class="jnl-e">${esc(e.err)}</span>` : "";
         const intent = e.intent ? `<span class="jnl-why" title="${esc(e.intent)}">« ${esc(e.intent)} »</span>` : "";
-        return `<div class="jnl-row ${cls}"><span class="jnl-t">${esc(t)}</span><span class="jnl-actor">${esc(e.actor || "")}</span><span class="jnl-op">${esc(e.op || "")}</span><span class="jnl-tg">${esc(e.target || "")}</span>${err}${intent}</div>`;
+        return `<div class="jnl-row ${cls}"><span class="jnl-t">${esc(t)}</span><span class="jnl-actor">${esc(e.actor || "")}</span><span class="jnl-op">${esc(e.op || "")}</span><span class="jnl-tg">${esc(e.target || "")}</span><span class="jnl-st">${label}${dur}</span>${err}${detail}${intent}</div>`;
       }).join("");
     } catch (e) { box.innerHTML = `<div class="inline-error">${esc(cleanErr(e))}</div>`; }
   }

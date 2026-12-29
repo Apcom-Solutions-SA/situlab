@@ -493,6 +493,7 @@ const PIN_ACTION_STYLE = {
   issue:   { cls: "pa-issue",   ico: ico("chat", 15), label: "Issue / fusion" },
   admin:   { cls: "pa-admin",   ico: ico("key", 15), label: "Administration" },
   unlock:  { cls: "pa-unlock",  ico: ico("unlock", 15), label: "Déverrouillage" },
+  navpair: { cls: "pa-admin",   ico: ico("globe", 15), label: "Appairage d'un navigateur" },
 };
 // pinFlowHTML : montre le SENS de l'action (ce poste -> en ligne, atelier -> production).
 function pinFlowHTML(action, detail) {
@@ -510,11 +511,19 @@ function pinFlowHTML(action, detail) {
 // Largeur du popover mini quand il porte la demande de PIN (1.22.18) : un peu plus large que le mini
 // nominal (380) pour un rendu confortable, sans passer en plein écran.
 const PIN_MINI_W = 440;
-function pinRequestModal(reason, detail, action, intent, deadlineMs) {
+let pinTimer = null;
+// dropPinModal retire la fenêtre PIN sans répondre : sa demande est close.
+function dropPinModal() {
+  clearInterval(pinTimer); pinTimer = null;
+  pinModalOpen = false;
+  closeModal();
+}
+function pinRequestModal(reason, detail, action, intent, deadlineMs, id) {
   // Le démon ré-émet "situlab:pin-request" jusqu'à réponse (fiabilité au démarrage à froid) : si la
   // fenêtre est déjà ouverte, on ignore la ré-émission (ne pas rouvrir ni vider la saisie en cours).
   if (pinModalOpen) return;
-  let ci, pinTimer = null;
+  let ci;
+  pinModalId = id;
   pinModalOpen = true; // le poll d'arrière-plan ne doit pas empiler un second écran de déverrouillage
   // Au démarrage à froid, cette fenêtre peut s'ouvrir alors que le splash d'ouverture est encore
   // affiché (init() a rendu la main à la demande d'agent) : on masque le splash, sinon la modale
@@ -522,6 +531,7 @@ function pinRequestModal(reason, detail, action, intent, deadlineMs) {
   try { hideBoot(); } catch (e) {}
   const st = PIN_ACTION_STYLE[action] || null;
   const isDel = action === "delete";
+  const isPair = action === "navpair" && !!detail; // la demande vient du navigateur, pas d'un agent (21-nav.js)
   const chip = st ? `<div class="pin-action ${st.cls}"><span class="pin-ico">${st.ico}</span><span>${esc(st.label)}</span></div>` : "";
   const intro = isDel
     ? `<b>Suppression demandée.</b> Cette action est <b>destructive</b> et irréversible.`
@@ -538,7 +548,7 @@ function pinRequestModal(reason, detail, action, intent, deadlineMs) {
       <span class="pinreq-scan" aria-hidden="true"></span>
       <span class="pinreq-badge">${ico(isDel ? "trash" : "lock", 20)}</span>
       <div class="pinreq-hero-txt"><div class="pinreq-title">${isDel ? "Suppression à autoriser" : "Autorisation requise"}</div>
-        <div class="pinreq-sub">${isDel ? "Action <b>destructive</b> et irréversible. Votre PIN seul la déclenche." : "Un agent ou une commande demande votre feu vert."}</div></div>
+        <div class="pinreq-sub">${isDel ? "Action <b>destructive</b> et irréversible. Votre PIN seul la déclenche." : isPair ? "Un navigateur demande à dialoguer avec SituLab." : "Un agent ou une commande demande votre feu vert."}</div></div>
     </div>
     ${chip ? `<div class="pinreq-chip">${chip}</div>` : ""}
     <div class="pinreq-cards">
@@ -546,7 +556,7 @@ function pinRequestModal(reason, detail, action, intent, deadlineMs) {
         <div class="pinreq-card-h2"><span class="pinreq-brand pinreq-brand-sl"><img src="logo.svg" class="pinreq-logo" alt="" aria-hidden="true"></span><span class="pinreq-card-t">Ce que SituLab constate</span></div>
         <p class="tagline pinreq-reason">${esc(reason)}</p>
         ${pinFlowHTML(action, detail)}
-        ${pushPreviewHTML(detail)}</div>
+        ${isPair ? navPairHTML(detail) : pushPreviewHTML(detail)}</div>
       ${intentBlock}
     </div>
     <div id="pin-countdown" class="pin-countdown" aria-live="polite"></div>
@@ -554,7 +564,7 @@ function pinRequestModal(reason, detail, action, intent, deadlineMs) {
       <label class="pinreq-entry-h">${ico("key", 15)} Votre PIN SituLab</label>
       <div id="pin-input"></div>
       <div id="pin-err" class="inline-error hidden"></div>
-      <small class="pinreq-note">SituLab <b>constate</b> l'action réelle ci-dessus ; le message de l'agent est <b>déclaratif</b>. Votre PIN seul autorise, il ne quitte jamais SituLab. Si vous n'êtes pas à l'origine de cette demande, cliquez <b>Refuser</b>.</small>
+      <small class="pinreq-note">${isPair ? "Votre PIN ne quitte jamais SituLab. Le nom du profil et du navigateur sont déclarés par l'extension : le code fait foi. Si vous n'êtes pas à l'origine de cette demande, cliquez <b>Refuser</b>." : `SituLab <b>constate</b> l'action réelle ci-dessus ; le message de l'agent est <b>déclaratif</b>. Votre PIN seul autorise, il ne quitte jamais SituLab. Si vous n'êtes pas à l'origine de cette demande, cliquez <b>Refuser</b>.`}</small>
     </div></div>`, async () => {
     const code = ci ? ci.read() : "";
     const er = el("pin-err");
@@ -567,10 +577,9 @@ function pinRequestModal(reason, detail, action, intent, deadlineMs) {
     catch (e) { if (er) { er.textContent = cleanErr(e); er.classList.remove("hidden"); } if (ci) ci.clear(); return; }
     if (!okPin) { if (er) { er.textContent = "PIN incorrect. Réessayez."; er.classList.remove("hidden"); } if (ci) ci.clear(); return; }
     if (er) er.classList.add("hidden");
-    try { await App().SubmitPIN(code); } catch (e) {}
-    if (pinTimer) { clearInterval(pinTimer); pinTimer = null; }
-    pinModalOpen = false;
-    closeModal();
+    try { await App().SubmitPIN(id, code); } catch (e) {}
+    dropPinModal();
+    if (isPair) return resumeAfterPairing();
     // Si l'écran de déverrouillage du frontend était affiché EN PARALLÈLE (le poll avait constaté le
     // verrou avant l'arrivée de la demande du démon), la saisie ci-dessus a déverrouillé la session :
     // on rejoue l'app au lieu de laisser l'utilisateur ressaisir son PIN dans cet écran (double demande).
@@ -588,7 +597,7 @@ function pinRequestModal(reason, detail, action, intent, deadlineMs) {
   try { if (typeof fitMiniToModal === "function") fitMiniToModal(PIN_MINI_W); } catch (e) {}
   if (isDel && el("modal-ok")) el("modal-ok").classList.add("danger-btn"); // bouton de confirmation rouge pour une suppression
   // Refuser / fond / Échap : prévenir le démon tout de suite (sinon il attend le TTL complet).
-  const refuse = () => { if (pinTimer) { clearInterval(pinTimer); pinTimer = null; } pinModalOpen = false; try { App().CancelPIN(); } catch (e) {} closeModal(); };
+  const refuse = () => { try { App().CancelPIN(id); } catch (e) {} dropPinModal(); if (isPair) resumeAfterPairing(); };
   modalCancel = refuse;
   el("modal-cancel").textContent = "Refuser";
   el("modal-cancel").onclick = refuse;

@@ -81,6 +81,9 @@ func cmdMap() *cobra.Command {
 					fmt.Fprintf(cmd.OutOrStdout(), "    atelier : %s/%s @ %s\n", p.Atelier.Owner, p.Atelier.Repo, p.Atelier.Instance)
 					fmt.Fprintf(cmd.OutOrStdout(), "    local   : %s\n", local)
 					fmt.Fprintf(cmd.OutOrStdout(), "    vitrines: %d (production ; reliées par promotion)\n", p.Vitrines)
+					if len(p.WebOrigins) > 0 { // relie une page ouverte dans le navigateur à ce projet (1.26)
+						fmt.Fprintf(cmd.OutOrStdout(), "    web     : %s\n", strings.Join(p.WebOrigins, ", "))
+					}
 					// Interrelations dépôt ↔ spoke ↔ KERNEL (1.24.2), brutes et dans les deux sens.
 					if p.Kernel && len(p.Spokes) > 0 {
 						fmt.Fprintf(cmd.OutOrStdout(), "    spokes  : %s\n", strings.Join(p.Spokes, ", "))

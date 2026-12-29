@@ -59,12 +59,19 @@ func cmdJournal() *cobra.Command {
 					st := "ok"
 					if !e.OK {
 						st = "ÉCHEC"
+					} else if e.Status == journal.StatusPartial {
+						st = "partiel"
+					} else if e.Status == journal.StatusMissed {
+						st = "manquée"
 					}
-					fmt.Fprintf(out, "%s  %-7s %-20s %-5s %s", e.Time.Format("2006-01-02 15:04:05"), e.Actor, e.Op, st, e.Target)
+					fmt.Fprintf(out, "%s  %-7s %-20s %-7s %s", e.Time.Format("2006-01-02 15:04:05"), e.Actor, e.Op, st, e.Target)
 					if e.Err != "" {
 						fmt.Fprintf(out, "  — %s", e.Err)
 					}
 					fmt.Fprintln(out)
+					for _, d := range e.Detail {
+						fmt.Fprintf(out, "    %s\n", d)
+					}
 				}
 			})
 		},

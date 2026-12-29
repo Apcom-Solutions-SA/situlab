@@ -99,9 +99,10 @@ FunctionEnd
 ; laissant l'app faire son bilan de fermeture), puis une fermeture FORCÉE (le picto résident n'a pas
 ; toujours de fenêtre qui réponde). /T inclut les process enfants (sous-process WebView2). Les codes de
 ; retour sont ignorés : « aucun process trouvé » n'est pas une erreur. nsExec::Exec s'exécute masqué.
-Function CloseRunningApp
+!macro CloseRunningApp un
+Function ${un}CloseRunningApp
   Push $0
-  DetailPrint "Fermeture de SituLab en cours (mise à jour)..."
+  DetailPrint "Fermeture de SituLab en cours..."
   nsExec::Exec 'taskkill /IM "${EXE}" /T'
   Pop $0
   Sleep 1200
@@ -110,6 +111,9 @@ Function CloseRunningApp
   Sleep 600
   Pop $0
 FunctionEnd
+!macroend
+!insertmacro CloseRunningApp ""
+!insertmacro CloseRunningApp "un."
 
 ; LaunchSitulab : relance l'utilitaire APRÈS mise à jour, EN TANT QU'UTILISATEUR. L'installeur tourne en
 ; admin ; lancer l'exe directement le ferait tourner élevé (indésirable pour un résident, et il quête le
@@ -119,7 +123,25 @@ Function LaunchSitulab
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\${EXE}"'
 FunctionEnd
 
+; Undeclare : retire la déclaration de SituLab auprès de Chromium (1.26), si c'est bien la sienne.
+!macro Undeclare un
+Function ${un}Undeclare
+  Push $0
+  ReadRegStr $0 HKCU "Software\Chromium\NativeMessagingHosts\ch.apcom.situlab" ""
+  ${If} $0 == "$APPDATA\${APP}\ch.apcom.situlab.json"
+    DeleteRegKey HKCU "Software\Chromium\NativeMessagingHosts\ch.apcom.situlab"
+  ${EndIf}
+  Pop $0
+FunctionEnd
+!macroend
+!insertmacro Undeclare ""
+!insertmacro Undeclare "un."
+
 Section "SituLab"
+  ; Le navigateur relance SituLab de lui-même pour son extension : sans déclaration, il ne verrouille pas le
+  ; binaire pendant l'écriture. SituLab se redéclare à son prochain démarrage.
+  Call Undeclare
+
   ; Mise à jour propre : fermer toute instance en cours de l'utilitaire résident AVANT d'écrire le
   ; binaire. Sinon Windows verrouille le .exe en cours d'exécution, la réécriture échoue et la version
   ; périmée reste en mémoire (le picto continue d'afficher l'ancienne version). Fermeture douce puis
@@ -252,6 +274,8 @@ Function StrContainsCI
 FunctionEnd
 
 Section "Uninstall"
+  Call un.Undeclare
+  Call un.CloseRunningApp ; un programme ouvert ne se supprime pas
   Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\icon.ico"
   Delete "$INSTDIR\situlab-modules.json"

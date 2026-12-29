@@ -6,11 +6,14 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"sync"
 	"sync/atomic"
 
 	"situlab/internal/core"
 	"situlab/internal/daemon"
 	"situlab/internal/ipc"
+	"situlab/internal/nav"
 
 	wailsrt "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -58,13 +61,20 @@ type App struct {
 	svc       *core.Service
 	initErr   error // non nil si le noyau n'a pas pu s'initialiser
 	prompter  *guiPrompter
-	daemonSrv *ipc.Server
+	daemonSrv atomic.Pointer[ipc.Server]
+	relaunch  atomic.Bool     // « Fermer et relancer » : shutdown rouvre SituLab une fois tout arrêté
+	quitting  atomic.Bool     // la fermeture vient du menu ou du bouton d'arrêt (et non de la croix, d'Alt+F4…)
 	closing   atomic.Bool     // vrai pendant la séquence « sauvegarde avant fermeture » (beforeClose)
+	resident  atomic.Bool     // ce processus sert le démon : lui seul joue les purges automatiques et parle aux navigateurs
+	nav       *nav.Hub        // dialogue avec le navigateur (1.26)
+	docWake   chan struct{}   // vérifier la fiche AGENTS.md sans attendre l'échéance
+	stopped   atomic.Bool     // arrêt acquis : ne plus reprendre le démon
+	purging   sync.RWMutex    // tenu en lecture par toute purge, jusqu'à sa trace au journal
 	tray      *trayController // utilitaire résident (zone de notification, 1.22.13) ; nil si désactivé
 }
 
 // NewApp construit l'app GUI (le noyau est chargé au démarrage).
-func NewApp() *App { return &App{} }
+func NewApp() *App { return &App{docWake: make(chan struct{}, 1)} }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
@@ -72,6 +82,8 @@ func (a *App) startup(ctx context.Context) {
 	if a.svc == nil {
 		return
 	}
+	a.prompter = newGUIPrompter(ctx)
+	a.nav = a.svc.NewNav(a.askPairing, a.emitNavChanged)
 	a.svc.ImportModulesSeed() // primo-paramètres déposés par l'installateur (1er lancement), best-effort
 	// Suivi VISUEL des sauvegardes : on relaie l'avancement du cœur vers l'interface (événement Wails),
 	// pour un indicateur permanent, quel que soit le déclencheur (manuel / ouverture / fermeture).
@@ -80,8 +92,8 @@ func (a *App) startup(ctx context.Context) {
 			wailsrt.EventsEmit(a.ctx, "backup:progress", ev)
 		}
 	})
-	// Suivi VISUEL des purges d'agent IA (1.18.5) : on relaie l'avancement entrée par entrée vers l'UI,
-	// pour l'écran de suivi (purge manuelle ET purge proposée à la fermeture).
+	// Suivi VISUEL des purges d'agent IA (1.18.5) : on relaie l'avancement au fil de l'eau vers l'UI,
+	// pour l'écran de suivi (purge manuelle, ou échéance manquée acceptée).
 	a.svc.SetAgentPurgeProgress(func(ev core.AgentPurgeProgress) {
 		if a.ctx != nil {
 			wailsrt.EventsEmit(a.ctx, "agentpurge:progress", ev)
@@ -113,15 +125,20 @@ func (a *App) startup(ctx context.Context) {
 		if a.tray != nil {
 			a.tray.setUnlocked(unlocked)
 		}
+		if a.resident.Load() {
+			a.nav.StateChanged()
+		}
 		if unlocked {
 			go a.refreshRetoursBadge() // charge maquette : pastille de retours dès l'ouverture de session
 		}
 	})
 	// Cette fenêtre est aussi le DÉMON résident : elle sert les commandes CLI et détient
 	// la session. La modale PIN surgit ici quand une opération l'exige.
-	a.prompter = newGUIPrompter(ctx)
 	a.startDaemon()
+	go a.takeOver()
 	go a.backupScheduler() // sauvegarde automatique de fond (v1.18.2), incrémentale, non perturbante
+	go a.purgeScheduler()  // purge de nuit des données d'agents IA (1.25.4), si elle est réglée
+	go a.agentsDocLoop()   // fiche AGENTS.md tenue à jour (1.26)
 
 	// Persistance résidente (1.22.20) : SituLab étant un utilitaire RÉSIDENT, le lancement au démarrage est
 	// ACTIF par défaut et se RÉ-ALIGNE à chaque ouverture sur l'exe courant. Cela répare tout seul le cas
@@ -152,21 +169,36 @@ func (a *App) startDaemon() {
 		c.Close()
 		return // un démon répond déjà : on ne vole pas son socket
 	}
-	if srv, err := daemon.New(a.svc, a.prompter).Serve(path); err == nil {
-		a.daemonSrv = srv
+	d := daemon.New(a.svc, a.prompter)
+	d.UseNav(a.nav)
+	srv, err := d.Serve(path)
+	if err != nil {
+		return // une autre fenêtre vient de prendre la place, ou échec passager : takeOver réessaie
+	}
+	a.daemonSrv.Store(srv)
+	a.resident.Store(true)
+	_ = os.Remove(purgeMark()) // reste d'un effacement interrompu
+	a.nav.Start()
+	a.wakeAgentsDoc()
+}
+
+// stopDaemon retire le serveur IPC, s'il est servi ici.
+func (a *App) stopDaemon() {
+	if srv := a.daemonSrv.Swap(nil); srv != nil {
+		_ = srv.Close()
 	}
 }
 
 // SubmitPIN / CancelPIN sont appelées par le frontend pour répondre à la modale PIN.
-func (a *App) SubmitPIN(pin string) {
+func (a *App) SubmitPIN(id int, pin string) {
 	if a.prompter != nil {
-		a.prompter.deliver(pin, true)
+		a.prompter.deliver(id, pin, true)
 	}
 }
 
-func (a *App) CancelPIN() {
+func (a *App) CancelPIN(id int) {
 	if a.prompter != nil {
-		a.prompter.deliver("", false)
+		a.prompter.deliver(id, "", false)
 	}
 }
 
@@ -195,8 +227,22 @@ func (a *App) ready() error {
 // fenêtre disparaisse. Filet : si on arrive ici sans être passé par beforeClose (ex. arrêt système),
 // on tente quand même les plans de fermeture, best-effort.
 func (a *App) shutdown(ctx context.Context) {
+	if a.tray != nil {
+		a.tray.stop() // la fermeture est acquise : on retire le picto maintenant, pas avant
+	}
+	a.stopPurge()
 	if a.svc != nil && !a.closing.Load() {
 		a.svc.RunDueBackups("on_close")
+	}
+	// Le démon se retire AVANT la relance : le nouveau SituLab doit trouver la place libre, sinon il ne
+	// servirait plus les agents.
+	a.stopped.Store(true)
+	a.stopDaemon()
+	if a.resident.Load() {
+		a.nav.Close() // les relais tombent : l'extension se relie seule au prochain SituLab
+	}
+	if a.relaunch.Load() {
+		_ = relaunchSelf()
 	}
 }
 

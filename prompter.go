@@ -29,9 +29,10 @@ const pinPromptTTL = core.PINPromptTTL
 // CancelPIN (App), qui la déposent sur le canal attendu par PromptPIN.
 type guiPrompter struct {
 	ctx  context.Context
-	gate sync.Mutex // un seul PIN demandé à la fois
-	rmu  sync.Mutex // protège resp (accédé depuis une autre goroutine)
+	gate chan struct{} // un seul PIN demandé à la fois
+	rmu  sync.Mutex    // protège resp (accédé depuis une autre goroutine)
 	resp chan pinResp
+	seq  int // numéro de la demande en cours : une réponse n'est reçue que pour elle
 }
 
 type pinResp struct {
@@ -39,19 +40,32 @@ type pinResp struct {
 	ok  bool
 }
 
-func newGUIPrompter(ctx context.Context) *guiPrompter { return &guiPrompter{ctx: ctx} }
+func newGUIPrompter(ctx context.Context) *guiPrompter {
+	return &guiPrompter{ctx: ctx, gate: make(chan struct{}, 1)}
+}
 
 // PromptPIN bloque jusqu'à la saisie (ou l'annulation, ou un délai de garde de 2 min). detail est
 // un aperçu optionnel de l'action (ex. *core.PushPreview) et action une clé de classe (push|delete|…) ;
 // tous deux transmis au frontend pour un consentement éclairé et un visuel adapté, sérialisés dans
 // la charge utile de l'évènement. Ni l'un ni l'autre n'autorise quoi que ce soit : pur affichage.
 func (p *guiPrompter) PromptPIN(reason string, detail any, action, intent string) (string, daemon.PINOutcome) {
-	p.gate.Lock()
-	defer p.gate.Unlock()
+	return p.prompt(context.Background(), reason, detail, action, intent)
+}
+
+// prompt est PromptPIN pour une demande qui peut perdre son objet : à la fin de ctx, la fenêtre se referme.
+func (p *guiPrompter) prompt(ctx context.Context, reason string, detail any, action, intent string) (string, daemon.PINOutcome) {
+	select {
+	case p.gate <- struct{}{}:
+		defer func() { <-p.gate }()
+	case <-ctx.Done():
+		return "", daemon.PINTimedOut
+	}
 
 	ch := make(chan pinResp, 1)
 	p.rmu.Lock()
 	p.resp = ch
+	p.seq++
+	id := p.seq
 	p.rmu.Unlock()
 	defer func() {
 		p.rmu.Lock()
@@ -79,7 +93,7 @@ func (p *guiPrompter) PromptPIN(reason string, detail any, action, intent string
 	// rebours visible et bascule proprement en « délai écoulé » au lieu de rester figé (besoin #6). La
 	// même échéance borne le garde-fou ci-dessous : frontend et démon expirent ensemble.
 	deadline := time.Now().Add(pinPromptTTL)
-	payload := map[string]any{"reason": reason, "detail": detail, "action": action, "intent": intent,
+	payload := map[string]any{"id": id, "reason": reason, "detail": detail, "action": action, "intent": intent,
 		"deadlineMs": deadline.UnixMilli(), "ttlSec": core.PINPromptTTLSeconds()}
 	wailsrt.EventsEmit(p.ctx, "situlab:pin-request", payload)
 	// Attirer l'attention quand la demande vient d'un agent (CLI/MCP) et que la fenêtre n'est pas
@@ -97,6 +111,9 @@ func (p *guiPrompter) PromptPIN(reason string, detail any, action, intent string
 				return r.pin, daemon.PINConfirmed
 			}
 			return "", daemon.PINRefused // l'humain a annulé la fenêtre
+		case <-ctx.Done():
+			wailsrt.EventsEmit(p.ctx, "situlab:pin-closed", id)
+			return "", daemon.PINTimedOut
 		case <-reping.C:
 			if !time.Now().Before(deadline) {
 				return "", daemon.PINTimedOut // garde-fou : pas de blocage éternel ; l'agent saura que c'est un délai
@@ -108,9 +125,13 @@ func (p *guiPrompter) PromptPIN(reason string, detail any, action, intent string
 }
 
 // deliver est appelée par App.SubmitPIN / App.CancelPIN (goroutine du pont Wails).
-func (p *guiPrompter) deliver(pin string, ok bool) {
+// Une réponse à une demande déjà close est ignorée : elle ne vaut pas pour la suivante.
+func (p *guiPrompter) deliver(id int, pin string, ok bool) {
 	p.rmu.Lock()
 	ch := p.resp
+	if id != p.seq {
+		ch = nil
+	}
 	p.rmu.Unlock()
 	if ch != nil {
 		select {

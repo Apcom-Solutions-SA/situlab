@@ -637,8 +637,11 @@ function installBackupProgress() {
   state._bkProgBound = true;
   try { window.runtime.EventsOn("backup:progress", (ev) => bkOnProgress(ev || {})); } catch (_) {}
   try { window.runtime.EventsOn("backup:close-prompt", (list) => bkCloseChoice(Array.isArray(list) ? list : [])); } catch (_) {}
-  // 1.18.5 : suivi visuel des purges d'agent + modale INTELLIGENTE de fermeture (sauvegarde + purge).
-  try { window.runtime.EventsOn("agentpurge:progress", (ev) => agPurgeOnProgress(ev || {})); } catch (_) {}
+  // Purge des agents IA : avancement en direct, et état de la planification (20-agentpurge.js).
+  try { window.runtime.EventsOn("agentpurge:progress", (ev) => purgeOnProgress(ev || {})); } catch (_) {}
+  try { window.runtime.EventsOn("agentpurge:state", () => purgeStateChanged()); } catch (_) {}
+  try { window.runtime.EventsOn("nav:changed", () => navChanged()); } catch (_) {} // 21-nav.js
+  try { window.runtime.EventsOn("agentsdoc:changed", () => renderIaDocWhen()); } catch (_) {} // 03-admin-tokens.js
   // 1.22.9 : suivi visuel des DÉPÔTS WebDAV/SFTP (publication, « depuis git » compris) — l'utilisateur
   // voit chaque étape, ce qui réussit, ce qui échoue et pourquoi (défini dans 18-sftp.js).
   try { window.runtime.EventsOn("sftp:progress", (ev) => sftpOnProgress(ev || {})); } catch (_) {}
@@ -802,155 +805,32 @@ function bkCloseRunUpdate(ev) {
   }
 }
 
-/* ---------------- 1.18.5 : purge d'agent VISUALISÉE + fermeture intelligente ----------------
- * La purge n'est plus une bulle : un écran de SUIVI vivant où chaque entrée défile (⏳ → ✓/⚠), avec
- * barre de progression, compteur de Mo libérés et RAPPORT final. Alimenté par "agentpurge:progress".
- * À la fermeture, une seule modale propose sauvegarde ET purge ("close:prompt") ; le même écran montre
- * les étapes avant que la fenêtre se ferme.
- */
-let _agRun = null;      // cible courante du suivi de purge ({ listId }) ; null = aucun écran ouvert
-let _agClosing = false; // on purge dans la séquence de FERMETURE (après les éventuelles sauvegardes)
+/* ---------------- Fermeture ---------------- */
 
-function agRunScaffold(title, sub) {
-  return `<div class="agr">
-    <div class="agr-head"><span class="agr-scan" aria-hidden="true"></span>
-      <div class="agr-head-txt"><div class="agr-title">${esc(title)}</div>${sub ? `<div class="agr-sub">${sub}</div>` : ""}</div></div>
-    <div class="agr-overall"><div class="agr-bar"><div class="agr-bar-fill" id="agr-ofill"></div></div>
-      <div class="agr-meta"><span id="agr-count">préparation…</span><span id="agr-freed">0 o libérés</span></div></div>
-    <div class="agr-list" id="agr-list"></div>
-    <div class="agr-report" id="agr-report"></div></div>`;
-}
-
-// agPurgeOpen : ouvre l'écran de suivi (modale), masque OK/Annuler.
-function agPurgeOpen(title, sub) {
-  openModal(title, agRunScaffold(title, sub), null);
-  if (el("modal-ok")) el("modal-ok").classList.add("hidden");
-  if (el("modal-cancel")) el("modal-cancel").classList.add("hidden");
-  _agRun = { listId: "agr-list" };
-}
-
-// agentPurgeRun : purge MANUELLE (depuis la liste des agents) avec suivi vivant. Ouvre l'écran, lance la
-// purge et laisse les événements la peindre ; à la fin, un bouton Fermer.
-async function agentPurgeRun(a) {
-  _agClosing = false;
-  agPurgeOpen(`Purge de « ${a.name} »`, `Dossier <code>${esc(a.dir)}</code>`);
-  try { await App().PurgeAgent(a.key, "PURGER"); }
-  catch (e) {
-    const r = el("agr-report"); if (r) r.insertAdjacentHTML("afterbegin", `<div class="agr-rep-row"><span class="agr-rep ko">${esc(cleanErr(e))}</span></div>`);
-    agPurgeDoneButton(); return;
-  }
-  agPurgeDoneButton(); // le rapport a été peint par l'événement "done"
-  renderAgentPurge();
-}
-
-function agPurgeDoneButton() {
-  const r = el("agr-report"); if (!r || el("agr-close")) return;
-  r.insertAdjacentHTML("beforeend", `<button type="button" class="btn btn-primary agr-close-btn" id="agr-close">Fermer</button>`);
-  el("agr-close").onclick = () => { _agRun = null; closeModal(); };
-}
-
-// agPurgeOnProgress : applique un événement de purge à l'écran (création de ligne au "start", mise à jour
-// au "removed"/"skipped", rapport au "done"). Ids préfixés par la clé de l'agent → plusieurs agents à la
-// fermeture sans collision.
-function agPurgeOnProgress(ev) {
-  // Cas fermeture : l'écran n'est pas encore ouvert quand la purge démarre (après les sauvegardes).
-  if (!_agRun && _agClosing) agPurgeOpen(`Purge — ${esc(ev.name || "")}`, "Fermeture de SituLab. <b>Ne fermez pas la fenêtre</b> : le bilan s'affichera à la fin.");
-  if (!_agRun) return;
-  const list = el(_agRun.listId); if (!list) return;
-  const rid = `agr-${ev.key}-${ev.index}`;
-  if (ev.phase === "start") {
-    if (ev.index === 1 && !el(`agr-h-${ev.key}`)) {
-      list.insertAdjacentHTML("beforeend", `<div class="agr-ahead" id="agr-h-${ev.key}">${ico("robot", 13)} ${esc(ev.name)}</div>`);
-    }
-    if (!el(rid)) {
-      list.insertAdjacentHTML("beforeend", `<div class="agr-row run" id="${rid}">
-        <span class="agr-ico" id="${rid}-ic">⏳</span>
-        <span class="agr-name" title="${esc(ev.entry)}">${esc(ev.entry)}${ev.is_dir ? "/" : ""}</span>
-        <span class="agr-size">${fmtAgentSize(ev.size)}</span>
-        <span class="agr-st" id="${rid}-st">en cours…</span></div>`);
-      list.scrollTop = list.scrollHeight;
-    }
-  } else if (ev.phase === "removed" || ev.phase === "skipped") {
-    const ok = ev.phase === "removed";
-    const ic = el(`${rid}-ic`), st = el(`${rid}-st`), row = el(rid);
-    if (ic) ic.textContent = ok ? "✓" : "⚠";
-    if (st) st.textContent = ok ? `effacé · ${fmtAgentSize(ev.size)}` : "encore utilisé, ignoré";
-    if (row) row.className = "agr-row " + (ok ? "ok" : "skip");
-    const of = el("agr-ofill"); if (of && ev.total) of.style.width = Math.min(100, Math.round(100 * ev.index / ev.total)) + "%";
-    const c = el("agr-count"); if (c) c.textContent = `${ev.index} / ${ev.total} · ${ev.removed} effacé(s)${ev.skipped ? ", " + ev.skipped + " ignoré(s)" : ""}`;
-    const f = el("agr-freed"); if (f) f.textContent = `${fmtAgentSize(ev.freed)} libérés`;
-  } else if (ev.phase === "done") {
-    const of = el("agr-ofill"); if (of) of.style.width = "100%";
-    const rep = el("agr-report"); if (!rep) return;
-    const parts = [`<span class="agr-rep ok">✓ ${ev.removed} élément(s) effacé(s) · ${fmtAgentSize(ev.freed)} libérés</span>`];
-    if (ev.skipped) parts.push(`<span class="agr-rep warn">⚠ ${ev.skipped} encore utilisé(s) par un process, ignoré(s). Fermez l'agent puis relancez.</span>`);
-    rep.insertAdjacentHTML("afterbegin", `<div class="agr-rep-row">${parts.join("")}</div>`);
-  }
-}
-
-// closePromptModal (close:prompt) : une seule modale INTELLIGENTE — sauvegarde ET/OU purge d'agents.
+// closePromptModal (close:prompt) : avant de quitter, proposer les sauvegardes dues.
 function closePromptModal(p) {
   const backups = (p && p.backups) || [];
-  const agents = (p && p.agents) || [];
-  if (!backups.length && !agents.length) { try { App().CloseWithoutBackup(); } catch (_) {} return; }
+  if (!backups.length) { try { App().CloseWithoutBackup(); } catch (_) {} return; }
   const bkItems = backups.reduce((a, b) => a + (b.items || 0), 0);
-  // Carte SAUVEGARDE — teinte d'univers backup (charte SituLab), registre rassurant (rien n'est détruit).
-  const bkSec = backups.length ? `<label class="clp-card clp-backup">
-    <span class="clp-badge">${ico("save", 18)}</span>
-    <span class="clp-txt"><b>Sauvegarder mes dépôts</b><span class="clp-sub">${backups.length} plan(s) · ${bkItems} dépôt(s) → cloud, avant de fermer</span></span>
-    <input type="checkbox" id="clp-bk" class="clp-sw" checked><span class="clp-track"></span></label>` : "";
-  // Carte PURGE — teinte danger (destructif), registre d'alerte. Un interrupteur par agent.
-  const agRows = agents.map((a) => `<label class="clp-agrow">
-    <span class="clp-ag-ic">${ico("robot", 15)}</span>
-    <span class="clp-ag-txt"><b>${esc(a.name)}</b> <span class="clp-sub">${fmtAgentSize(a.size_bytes)}</span></span>
-    <input type="checkbox" class="clp-ag clp-sw" value="${esc(a.key)}" checked><span class="clp-track"></span></label>`).join("");
-  const agTotal = agents.reduce((s, a) => s + (a.size_bytes || 0), 0);
-  const agSec = agents.length ? `<div class="clp-purge-wrap clp-purge">
-    <div class="clp-purge-h"><span class="clp-badge">${ico("broom", 16)}</span>
-      <span class="clp-txt"><b>Purger des agents IA</b><span class="clp-sub">Jusqu'à <b class="clp-strong">${fmtAgentSize(agTotal)}</b> récupérables · login et minimum gardés</span></span></div>
-    <div class="clp-aglist">${agRows}</div></div>` : "";
   openModal("Avant de fermer SituLab", `<div class="field clp">
-    <div class="clp-lead">Souhaitez-vous préparer quelque chose avant la fermeture ?</div>
-    ${bkSec}${agSec}
+    <div class="clp-lead">Souhaitez-vous sauvegarder avant la fermeture ?</div>
+    <div class="clp-card clp-backup">
+      <span class="clp-badge">${ico("save", 18)}</span>
+      <span class="clp-txt"><b>Sauvegarder mes dépôts</b><span class="clp-sub">${backups.length} plan(s) · ${bkItems} dépôt(s) → cloud</span></span></div>
     <div class="clp-btns">
-      <button type="button" class="btn btn-primary" id="clp-go">Continuer puis fermer</button>
+      <button type="button" class="btn btn-primary" id="clp-go">Sauvegarder puis fermer</button>
       <button type="button" class="btn btn-ghost" id="clp-no">Fermer sans rien faire</button>
     </div></div>`, null);
   if (el("modal-ok")) el("modal-ok").classList.add("hidden");
   if (el("modal-cancel")) el("modal-cancel").classList.add("hidden");
   el("clp-no").onclick = () => { try { App().CloseWithoutBackup(); } catch (_) {} };
-  el("clp-go").onclick = () => {
-    const doBackup = !!(el("clp-bk") && el("clp-bk").checked);
-    const keys = Array.from(document.querySelectorAll(".clp-ag:checked")).map((x) => x.value);
-    if (!doBackup && !keys.length) { try { App().CloseWithoutBackup(); } catch (_) {} return; }
-    _agClosing = keys.length > 0;
-    // Sauvegardes d'abord (écran riche existant) ; sinon on ouvre direct l'écran de purge. La suite (les
-    // purges) arrive par "agentpurge:progress" et bascule l'écran toute seule.
-    if (doBackup && backups.length) { bkCloseRun(backups); }
-    else if (keys.length) { agPurgeOpen("Purge avant fermeture", "Fermeture de SituLab. <b>Ne fermez pas la fenêtre</b> : le bilan s'affichera à la fin."); }
-    try { App().RunCloseActions(doBackup, keys); } catch (_) {}
-  };
+  el("clp-go").onclick = () => { bkCloseRun(backups); try { App().RunCloseActions(); } catch (_) {} };
 }
 
-// closeDoneScreen (close:done, #4, 1.19) : les actions de fermeture sont finies. On NE ferme PLUS tout
-// seul — le bilan reste à l'écran (statut par plan sauvegardé, par agent et par dossier purgé, déjà
-// peint par les écrans de suivi), on consolide le récap des sauvegardes si la purge a pris le relais,
-// on neutralise les mentions « se fermera seule », et on pose un bouton explicite « OK — fermer ».
+// closeDoneScreen (close:done, #4, 1.19) : les sauvegardes de fermeture sont finies. On NE ferme PLUS tout
+// seul : le bilan par plan reste à l'écran, avec un bouton explicite « OK — fermer ».
 function closeDoneScreen() {
-  if (_bkClose && _bkClose.rows && Object.keys(_bkClose.rows).length) {
-    const rep = el("agr-report");
-    if (rep && !el("bkc-recap")) {
-      const rows = Object.keys(_bkClose.rows).map((k) => {
-        const r = _bkClose.rows[k];
-        const cls = r.status === "ok" ? "ok" : r.status === "ko" ? "ko" : "warn";
-        const mk = r.status === "ok" ? "✓" : r.status === "ko" ? "✕" : "⚠";
-        return `<div class="agr-rep-row"><span class="agr-rep ${cls}">${mk} Sauvegarde « ${esc(k)} »${r.failed ? " · " + r.failed + " échec(s)" : " · ok"}</span></div>`;
-      }).join("");
-      rep.insertAdjacentHTML("beforeend", `<div id="bkc-recap">${rows}</div>`);
-    }
-  }
-  const lead = document.querySelector(".bkc-lead"); if (lead) lead.innerHTML = "<b>Terminé.</b> Vos sauvegardes et purges sont faites. Vous pouvez fermer quand vous voulez.";
-  const asub = document.querySelector(".agr-sub"); if (asub) asub.innerHTML = "<b>Terminé.</b> Vous pouvez fermer quand vous voulez.";
+  const lead = document.querySelector(".bkc-lead"); if (lead) lead.innerHTML = "<b>Terminé.</b> Vos sauvegardes sont faites. Vous pouvez fermer quand vous voulez.";
   const eta = el("bkc-eta"); if (eta) eta.textContent = "terminé";
   const body = el("modal-body");
   if (body && !el("close-okbtn")) {

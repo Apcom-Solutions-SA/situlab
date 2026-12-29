@@ -16,7 +16,7 @@ import (
 // de la map = ACTIVÉ par défaut : on ne persiste que ce qui a été coupé/rallumé explicitement.
 
 // ModuleKeys : la liste canonique des groupes de modules connus (ordre d'affichage).
-var ModuleKeys = []string{"agents", "git_advanced", "spokes", "corpus", "backup"}
+var ModuleKeys = []string{"agents", "git_advanced", "spokes", "corpus", "backup", "sftp", "nav"}
 
 // Modules renvoie l'état de CHAQUE groupe connu (résolu : absent = activé).
 func (s *Service) Modules() map[string]bool {

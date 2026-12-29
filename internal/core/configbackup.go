@@ -74,10 +74,11 @@ func buildConfigSubset(cur *config.Config, cats []string) (*config.Config, map[s
 			out.PromptOverrides = cur.PromptOverrides
 			out.HiddenPrompts = cur.HiddenPrompts
 			out.UserPrompts = cur.UserPrompts
-			// Réglages du poste à reconstruire aussi (1.24.3) : verbosité du journal, agents à purger à la
-			// fermeture, préférences de l'utilitaire résident (autostart, tiroir…).
+			// Réglages du poste à reconstruire aussi (1.24.3) : verbosité du journal, purge des
+			// agents, préférences de l'utilitaire résident (autostart, tiroir…).
 			out.JournalLevel = cur.JournalLevel
 			out.ClosePurgeAgents = cur.ClosePurgeAgents
+			out.AgentPurge = cur.AgentPurge
 			out.Tray = cur.Tray
 		case CatRepos:
 			out.Projects = cur.Projects
@@ -129,6 +130,7 @@ func applyConfigSubset(cur, imp *config.Config, cats []string) {
 			cur.UserPrompts = imp.UserPrompts
 			cur.JournalLevel = imp.JournalLevel
 			cur.ClosePurgeAgents = imp.ClosePurgeAgents
+			cur.AgentPurge = imp.AgentPurge
 			cur.Tray = imp.Tray
 		case CatRepos:
 			cur.Projects = imp.Projects

@@ -259,18 +259,19 @@ func (s *Service) localCloneForIdx(ref config.RepoRef, idx map[string]string) st
 type ProjectLightView struct {
 	Name             string            `json:"name"`
 	Icon             string            `json:"icon"`
-	Atelier          RepoLine          `json:"atelier"`              // instance/owner/repo ; Version volontairement vide (réseau = détail)
-	Vitrines         int               `json:"vitrines"`             // nombre de productions configurées
-	Local            *ProjectLocal     `json:"local"`                // état du clone local (nil = pas sur ce poste)
-	Kernel           bool              `json:"kernel"`               // ce dépôt est désigné comme KERNEL (mémoire) sur ce poste
-	Spoke            bool              `json:"spoke"`                // ce dépôt est désigné comme SPOKE (projection de mission)
-	Tag              string            `json:"tag"`                  // LEGACY : premier tag (compat lecture) ; "" = non classé
-	Tags             []string          `json:"tags"`                 // tags multiples (v1.18.2)
-	TagColors        map[string]string `json:"tag_colors,omitempty"` // clé de couleur par tag (v1.18.2)
-	KernelRun        string            `json:"kernel_run"`           // fichier d'ouverture du KERNEL (si désigné), chemin relatif
-	KernelSpokesFile string            `json:"kernel_spokes_file"`   // fichier de gestion des spokes du KERNEL (procédure de consolidation), chemin relatif
-	SpokeRun         string            `json:"spoke_run"`            // fichier run du spoke (si désigné), chemin relatif
-	SpokeRef         string            `json:"spoke_ref,omitempty"`  // spoke RÉFÉRENT désigné pour ce dépôt (1.22.16), nom ; "" = aucun
+	Atelier          RepoLine          `json:"atelier"`               // instance/owner/repo ; Version volontairement vide (réseau = détail)
+	Vitrines         int               `json:"vitrines"`              // nombre de productions configurées
+	Local            *ProjectLocal     `json:"local"`                 // état du clone local (nil = pas sur ce poste)
+	Kernel           bool              `json:"kernel"`                // ce dépôt est désigné comme KERNEL (mémoire) sur ce poste
+	Spoke            bool              `json:"spoke"`                 // ce dépôt est désigné comme SPOKE (projection de mission)
+	Tag              string            `json:"tag"`                   // LEGACY : premier tag (compat lecture) ; "" = non classé
+	Tags             []string          `json:"tags"`                  // tags multiples (v1.18.2)
+	TagColors        map[string]string `json:"tag_colors,omitempty"`  // clé de couleur par tag (v1.18.2)
+	KernelRun        string            `json:"kernel_run"`            // fichier d'ouverture du KERNEL (si désigné), chemin relatif
+	KernelSpokesFile string            `json:"kernel_spokes_file"`    // fichier de gestion des spokes du KERNEL (procédure de consolidation), chemin relatif
+	SpokeRun         string            `json:"spoke_run"`             // fichier run du spoke (si désigné), chemin relatif
+	WebOrigins       []string          `json:"web_origins,omitempty"` // adresses web du projet (1.26)
+	SpokeRef         string            `json:"spoke_ref,omitempty"`   // spoke RÉFÉRENT désigné pour ce dépôt (1.22.16), nom ; "" = aucun
 	// Interrelations dépôt ↔ spoke ↔ KERNEL (1.24.2) — exposées dans les deux sens pour que l'agent lise
 	// le graphe complet sans le reconstruire. Tous omitempty : une ligne ordinaire reste nue.
 	SpokeKernel    string             `json:"spoke_kernel,omitempty"`     // (si Spoke) nom du KERNEL parent de CE spoke
@@ -428,7 +429,7 @@ func (s *Service) ProjectsLight() []ProjectLightView {
 			Tags:     tags,
 			Atelier:  RepoLine{Instance: p.Atelier.Instance, Owner: p.Atelier.Owner, Repo: p.Atelier.Repo},
 			Vitrines: len(p.Productions),
-			SpokeRef: p.SpokeRef,
+			SpokeRef: p.SpokeRef, WebOrigins: p.WebOrigins,
 		}
 		if colors := tagColorsFor(tags, tagColor); len(colors) > 0 {
 			v.TagColors = colors

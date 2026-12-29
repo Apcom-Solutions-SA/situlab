@@ -3,9 +3,10 @@
 
 // SituLab — client Forgejo de bureau, l'utilitaire git pour tous.
 //
-// Un seul binaire, deux visages :
+// Un seul binaire, trois visages :
 //   - sans argument  -> ouvre la fenêtre graphique (humain)
 //   - avec commande  -> mode CLI (agent) ; voir docs/AGENTS.md
+//   - lancé par le navigateur -> relais de l'extension SituLab (app_nav.go)
 package main
 
 import (
@@ -13,6 +14,7 @@ import (
 	"os"
 
 	"situlab/cli"
+	"situlab/internal/nav"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -21,7 +23,7 @@ import (
 )
 
 // version est injectée au build (-ldflags "-X main.version=0.1").
-var version = "1.25.3-dev"
+var version = "1.26.0-dev"
 
 //go:embed all:frontend/dist
 var assets embed.FS
@@ -41,6 +43,11 @@ var licenseText string
 var noticeText string
 
 func main() {
+	// Appel du navigateur, pour l'extension SituLab : à reconnaître avant la CLI.
+	if isHost, allowed := nav.HostCall(os.Args[1:]); isHost {
+		os.Exit(nativeHost(allowed))
+	}
+
 	// Mode agent : toute invocation avec arguments passe par la CLI.
 	if len(os.Args) > 1 {
 		os.Exit(cli.Execute(version))

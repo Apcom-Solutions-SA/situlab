@@ -7,12 +7,16 @@ import (
 	"errors"
 	"situlab/internal/config"
 	"situlab/internal/core"
+	"situlab/internal/nav"
 	"strings"
 )
 
 // kindOf classe une erreur pour que le client CLI retrouve son code de sortie stable.
 func kindOf(err error) string {
+	var fault *nav.Error
 	switch {
+	case errors.As(err, &fault):
+		return "nav:" + fault.Code // code du protocole, remis tel quel à l'agent
 	case errors.Is(err, core.ErrNoInstance):
 		return "noinstance"
 	case errors.Is(err, core.ErrPINNeeded):

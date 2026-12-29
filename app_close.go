@@ -87,41 +87,27 @@ func (a *App) BackupBusy() bool {
 // avec l'aperçu de ce qui serait sauvegardé. La suite est pilotée par RunCloseBackups / CloseWithoutBackup.
 // Retourner true = empêcher la fermeture immédiate.
 func (a *App) beforeClose(ctx context.Context) bool {
-	if a.svc == nil || a.closing.Load() {
-		return false // rien à faire, ou décision déjà prise (sauvegarde ou fermeture) → laisser fermer
+	// Une relance demandée puis abandonnée (question de sauvegarde refermée sans choix) ne doit pas ressurgir
+	// à une fermeture ordinaire, ni pendant l'installation d'une mise à jour.
+	if !a.quitting.Swap(false) && !a.closing.Load() {
+		a.relaunch.Store(false)
 	}
-	hasBk := a.svc.HasDueBackups("on_close")
-	agents := a.svc.AgentsForClose()
-	if !hasBk && len(agents) == 0 {
-		return false // ni sauvegarde due, ni purge proposée → fermer tout de suite
+	if !a.mustAskBeforeClose() {
+		return false // rien à demander, ou décision déjà prise → laisser fermer
 	}
-	// Modale INTELLIGENTE de fermeture (1.18.5) : un seul prompt réunit sauvegardes et purges d'agent.
-	wailsrt.EventsEmit(a.ctx, "close:prompt", map[string]any{
-		"backups": a.svc.DueBackupPreview("on_close"),
-		"agents":  agents,
-	})
+	wailsrt.EventsEmit(a.ctx, "close:prompt", map[string]any{"backups": a.svc.DueBackupPreview("on_close")})
 	return true
 }
 
-// ClosePlan : ce que la fermeture peut proposer (sauvegardes dues + agents à purger), pour la modale.
-type ClosePlan struct {
-	Backups []core.DueBackupItem `json:"backups"`
-	Agents  []core.AgentInfo     `json:"agents"`
+// mustAskBeforeClose : la fermeture doit-elle poser une question ? Session verrouillée, aucune sauvegarde
+// ne peut partir (les accès sont chiffrés) et la modale n'est pas montée : on ferme sans demander.
+func (a *App) mustAskBeforeClose() bool {
+	return a.svc != nil && !a.closing.Load() && a.svc.Unlocked() && a.svc.HasDueBackups("on_close")
 }
 
-// ClosePlan renvoie l'aperçu des actions proposables à la fermeture (lecture seule).
-func (a *App) ClosePlan() ClosePlan {
-	if err := a.ready(); err != nil {
-		return ClosePlan{}
-	}
-	return ClosePlan{Backups: a.svc.DueBackupPreview("on_close"), Agents: a.svc.AgentsForClose()}
-}
-
-// RunCloseActions : l'utilisateur a choisi, dans la modale de fermeture, de SAUVEGARDER (doBackup) et/ou
-// de PURGER des agents (purgeKeys), puis de fermer. On exécute dans l'ordre (sauvegardes → purges), avec
-// le suivi visuel (events "backup:progress" et "agentpurge:progress"), on laisse voir les quittances un
-// court instant, puis on quitte. closing passe à true pour verrouiller la décision (anti double-lancement).
-func (a *App) RunCloseActions(doBackup bool, purgeKeys []string) {
+// RunCloseActions : l'utilisateur a choisi, dans la modale de fermeture, de SAUVEGARDER puis de fermer.
+// closing passe à true pour verrouiller la décision (anti double-lancement).
+func (a *App) RunCloseActions() {
 	if a.svc == nil {
 		return
 	}
@@ -129,15 +115,9 @@ func (a *App) RunCloseActions(doBackup bool, purgeKeys []string) {
 		return // décision déjà prise
 	}
 	go func() {
-		if doBackup && a.svc.HasDueBackups("on_close") {
-			a.svc.RunDueBackups("on_close")
-		}
-		for _, k := range purgeKeys {
-			_, _ = a.svc.PurgeAgent(k, core.AgentPurgeConfirm)
-		}
-		// Actions terminées : on NE ferme PLUS tout seul (1.19, #4). On signale la fin ; le frontend
-		// affiche le bilan (statut par plan sauvegardé, par agent et par dossier purgé) et attend un
-		// « OK — fermer » explicite (QuitNow). Fini le « tout se ferme trop vite ».
+		a.svc.RunDueBackups("on_close")
+		// Sauvegardes terminées : on NE ferme PLUS tout seul (1.19, #4). On signale la fin ; le frontend
+		// affiche le bilan par plan et attend un « OK — fermer » explicite (QuitNow).
 		if a.ctx != nil {
 			wailsrt.EventsEmit(a.ctx, "close:done", nil)
 		}
@@ -151,22 +131,6 @@ func (a *App) QuitNow() {
 	if a.ctx != nil {
 		wailsrt.Quit(a.ctx)
 	}
-}
-
-// AgentClosePurgeKeys : agents configurés pour la purge proposée à la fermeture (réglage). Lecture seule.
-func (a *App) AgentClosePurgeKeys() []string {
-	if a.svc == nil {
-		return nil
-	}
-	return a.svc.AgentClosePurgeKeys()
-}
-
-// SetAgentClosePurge active/désactive la proposition de purge à la fermeture pour un agent (réglage local).
-func (a *App) SetAgentClosePurge(key string, on bool) error {
-	if err := a.ready(); err != nil {
-		return err
-	}
-	return a.svc.SetAgentClosePurge(key, on)
 }
 
 // DueBackupPreview : ce qui serait sauvegardé à la fermeture (pour la modale de choix et de suivi).

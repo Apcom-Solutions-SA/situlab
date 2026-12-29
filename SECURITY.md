@@ -22,6 +22,10 @@ quelques jours ouvrés, suivi jusqu'au correctif.
   fenêtre uniquement. La promotion de l'atelier vers la production est toujours confirmée par le PIN.
 - **Accès IA au CORPUS borné** : l'agent ne voit que les dossiers cloud explicitement autorisés, fermé
   par défaut.
+- **Dialogue avec le navigateur, en lecture seule** (extension SituLab). Un agent demande une page, l'utilisateur
+  décide dans son navigateur ; rien ne permet d'agir dans une page. Chaque navigateur est appairé par un code
+  comparé des deux côtés et par le PIN, prouve sa clé à chaque connexion et se révoque à tout moment. Par
+  défaut, le dialogue est fermé tant que SituLab est verrouillé.
 - **Mode lecture seule** : il bloque toute mutation (git et cloud) au cœur, de façon identique pour la
   fenêtre, la CLI et le MCP.
 
@@ -37,6 +41,10 @@ déjà votre compte du système d'exploitation.
   est court par défaut.
 - **Autres accès git du poste.** Une clé SSH ou un gestionnaire d'identifiants déjà présent permet un
   accès git indépendant de SituLab. Le seul vrai cloisonnement reste l'isolement par le système.
+- **Pages partagées par le navigateur.** Les secrets reconnus dans une page sont masqués, mais la
+  reconnaissance n'est pas exhaustive : ne partagez pas une page qui en affiche. Le texte d'une page peut
+  contenir des consignes hostiles ; les agents sont avertis de le traiter comme une donnée. Avec la règle
+  « Toujours », un domaine déjà autorisé dans l'extension répond aussi session verrouillée.
 - **Signature « SituLab approved »** (ci-dessous) : elle n'est pas infalsifiable en local.
 
 La vraie protection hors ligne reste le PIN, qui n'est jamais sur disque, et le coût d'Argon2id.

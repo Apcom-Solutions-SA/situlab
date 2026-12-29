@@ -98,8 +98,12 @@ func writeTokenFile(path, tok string) error {
 	return os.Rename(tmp, path)
 }
 
-func writeFrame(w io.Writer, b []byte) error {
-	if len(b) > maxFrame {
+func writeFrame(w io.Writer, b []byte) error { return writeFrameMax(w, b, maxFrame) }
+
+func readFrame(r io.Reader) ([]byte, error) { return readFrameMax(r, maxFrame) }
+
+func writeFrameMax(w io.Writer, b []byte, limit int) error {
+	if len(b) > limit {
 		return ErrFrameTooLarge
 	}
 	var hdr [4]byte
@@ -111,13 +115,13 @@ func writeFrame(w io.Writer, b []byte) error {
 	return err
 }
 
-func readFrame(r io.Reader) ([]byte, error) {
+func readFrameMax(r io.Reader, limit int) ([]byte, error) {
 	var hdr [4]byte
 	if _, err := io.ReadFull(r, hdr[:]); err != nil {
 		return nil, err
 	}
 	n := binary.BigEndian.Uint32(hdr[:])
-	if n > maxFrame {
+	if uint64(n) > uint64(limit) {
 		return nil, ErrFrameTooLarge
 	}
 	buf := make([]byte, n)
@@ -134,6 +138,7 @@ type Handler func(Request) Response
 type Server struct {
 	ln    net.Listener
 	h     Handler
+	str   map[string]*Stream
 	token string // jeton d'autorisation présenté par chaque client (fermeture P2, 1.16)
 	tpath string // fichier du jeton (supprimé à la fermeture)
 }
@@ -144,7 +149,10 @@ var ErrAlreadyRunning = errors.New("un démon SituLab écoute déjà")
 // Listen crée (ou recrée) le socket et sert les connexions en arrière-plan. Avant de
 // supprimer un socket résiduel, on SONDE : si un démon vivant répond déjà, on refuse (sans
 // voler son socket) ; on ne retire que les sockets morts (démon précédent mal arrêté).
-func Listen(path string, h Handler) (*Server, error) {
+func Listen(path string, h Handler) (*Server, error) { return ListenStreams(path, h, nil) }
+
+// ListenStreams est Listen, avec en plus des opérations à canal durable (voir Stream).
+func ListenStreams(path string, h Handler, streams map[string]*Stream) (*Server, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
@@ -168,7 +176,7 @@ func Listen(path string, h Handler) (*Server, error) {
 		_ = ln.Close()
 		return nil, werr
 	}
-	s := &Server{ln: ln, h: h, token: tok, tpath: tp}
+	s := &Server{ln: ln, h: h, str: streams, token: tok, tpath: tp}
 	go s.loop()
 	return s, nil
 }
@@ -216,6 +224,9 @@ func (s *Server) serve(c net.Conn) {
 		var resp Response
 		if jerr := json.Unmarshal(b, &req); jerr != nil {
 			resp = Response{OK: false, Err: "requête IPC illisible", Kind: "generic"}
+		} else if st := s.str[req.Op]; st != nil {
+			s.stream(c, st, req)
+			return // la connexion appartient au canal : elle finit avec lui
 		} else {
 			resp = s.h(req)
 		}

@@ -2,6 +2,65 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.26.0] — 2026-12-29
+
+**Dialogue avec le navigateur.** Par l'extension SituLab, un agent peut demander à voir une page ouverte dans le navigateur de l'utilisateur. L'utilisateur décide, SituLab transmet. Lecture seule : aucune action dans une page.
+
+### Ajouté
+
+- **Réglages › Navigateur.** Trois règles : toujours, uniquement quand SituLab est déverrouillé (par défaut), jamais. « Toujours » demande le PIN. L'écran montre les navigateurs appairés, reliés ou absents, et les pages reçues ; il se met à jour seul.
+- **Pastille « Web »**, à côté de Git, Cloud et Lab, et dans la mini-vue : relié, à appairer, absent, verrouillé ou en panne. Elle suit l'état en direct ; un clic ouvre Réglages › Navigateur. Le diagnostic donne le même état.
+- **Module « Navigateur »** (Réglages › Modules) : affiche ou masque l'onglet, la pastille et les adresses web. Masquer ne coupe pas le dialogue.
+- **Appairage par code et PIN.** L'extension en fait la demande, les deux côtés affichent le même code à six chiffres, et le PIN est toujours exigé. Une révocation prend effet immédiatement.
+- **`situlab nav`** : `status`, `tabs`, `page`, `shares`, `share`. `nav page` exige une raison (`--intent`), que l'utilisateur lit avant de décider. Codes de sortie : `5` refusé, `6` sans réponse, `7` dialogue fermé ou navigateur absent.
+- **MCP** : `nav_status`, `nav_tabs`, `nav_page`, `nav_shares`, `nav_share_read`. L'image de la page arrive dans un bloc image. Un appel annulé par le client retire la question du navigateur.
+- **Adresses web d'un projet**, dans sa fiche. L'extension reconnaît ainsi le dépôt et le spoke d'une page. `situlab map` les donne (champ `web_origins`).
+- **Journal** : une ligne par demande, par partage et par lecture d'un partage, sans contenu de page.
+- **Fenêtre PIN.** Une réponse ne vaut que pour la demande affichée. Une demande qui perd son objet referme sa fenêtre.
+- **Fiche AGENTS.md toujours à jour.** SituLab la vérifie à l'ouverture, toutes les 30 minutes et à chaque appairage. La section « Notre collaboration » est gardée telle quelle ; tout autre texte ajouté à la main est mis de côté dans un exemplaire daté. Agent IA montre la dernière mise à jour, le journal les garde toutes (`agents.doc`).
+- **« Dire bonjour à mon agent »** : une ligne nomme le navigateur appairé et donne la route, en CLI comme en MCP. La fiche le nomme aussi.
+- **Serveur MCP.** Il indique à l'agent, dès la connexion, la fiche à lire et la route du navigateur. Il se reconnecte à SituLab après une relance ou une longue inactivité.
+- **Reprise du service.** Quand la fenêtre qui servait les agents se ferme et qu'une autre reste ouverte, celle-ci prend le relais en quelques secondes.
+
+### Corrigé
+
+- **Module « Lab »** : son interrupteur se rallumait seul, le choix n'était pas enregistré.
+
+### Sécurité
+
+- Rien n'est servi à une extension avant sa preuve : une signature ECDSA P-256 propre à chaque connexion. Les navigateurs appairés et la règle sont signés par la clé du poste : un fichier modifié à la main est ignoré.
+- Un second filet masque les secrets reconnus dans les textes reçus, après celui de l'extension.
+- Les pages reçues restent en mémoire : 20 au plus, 64 Mio, 24 heures.
+
+## [1.25.4] — 2026-12-29
+
+Refonte de la **purge des données des agents IA** : elle atteint enfin le gros du volume, épargne les sessions ouvertes, rend un rapport exact et peut se faire seule.
+
+### Ajouté
+
+- **Purge automatique.** Toutes les 30 minutes, ou à 3 h chaque nuit, chaque dimanche ou le 1er du mois. Un réglage global vaut pour tous les agents, et chacun peut avoir son propre rythme. Désactivée tant qu'aucune fréquence n'est choisie. Elle fonctionne session verrouillée (aucun secret requis) et respecte le mode lecture seule.
+- **Nuit manquée.** Poste éteint ou en veille : une pastille s'allume sur « Agent IA » et la page demande s'il faut faire la purge maintenant. Oui : purge et rapport. Non : on attend la prochaine échéance. Une seule alerte, quel que soit le nombre de nuits manquées.
+- **Rapport de purge.** Fichiers réellement supprimés et volume réellement libéré, par agent, avec ce qui a été épargné et ce qu'un programme tenait ouvert. Le dernier rapport reste consultable, purges automatiques comprises ; un passage sans rien à effacer ne le remplace pas.
+- **Purges au journal** (Réglages, Journaux) : manuelles, automatiques et nuits manquées, avec le détail par agent et l'état (succès, partiel, échec, non réalisée). Elles sont retenues même au niveau « échecs seulement ». L'état s'affiche désormais pour toutes les opérations du journal.
+- **Bouton d'arrêt dans la barre de titre**, à côté du repli : laisser tourner, fermer et relancer, ou fermer. Il fonctionne aussi session verrouillée et dans la mini-vue. Jusqu'ici, seul le menu du picto permettait de quitter.
+- **« Tout purger »** pour traiter tous les agents d'un coup.
+
+### Corrigé
+
+- **Espaces de travail temporaires de Claude Code** (`%TEMP%\claude`), journaux MCP et journaux de Claude Desktop : jamais purgés jusqu'ici, ils peuvent peser plusieurs gigaoctets.
+- **Sessions ouvertes épargnées.** La purge pouvait effacer l'historique d'une session en cours. Les sessions de Claude Code sont désormais reconnues une à une (registre et processus vivant), y compris avec un autre dossier de configuration ou quand la session est reprise pendant la purge ; pour les autres agents ouverts, les données récentes sont gardées.
+- **Seul ce qui est reconnu comme produit par l'agent s'efface.** La purge prenait tout sauf une liste d'exceptions ; un jeton de messagerie, un arbre de travail git ou un outil tiers rangé dans le même dossier pouvait partir. Tout ce que SituLab ne reconnaît pas est maintenant gardé, et l'aperçu le montre. La purge n'entre pas dans un dossier qui est un lien.
+- **Volumes affichés.** Ce qui sera libéré et ce qui est gardé sont distingués ; les chiffres sont recalculés dès la fin de la purge.
+- **Login de Claude Desktop.** `Local State` et `Network` (clé et cookies de session) sont gardés, ainsi que les extensions.
+- **Contenus de l'utilisateur gardés** : commandes, agents, skills, règles, thèmes, consignes, scripts, tâches planifiées et mémoire des sous-agents. La mémoire automatique des projets de Claude Code, elle, est effacée quand aucune session n'est ouverte.
+- **Fermeture pendant une purge** : la purge s'arrête proprement, l'écrit au rapport et au journal, et le reste part à la purge suivante.
+- **« Quitter » depuis le picto.** La question de sauvegarde pouvait s'afficher dans une fenêtre repliée, après le retrait du picto : SituLab restait actif et invisible. La fenêtre s'affiche désormais, et le picto ne part qu'à la fermeture effective.
+
+### Modifié
+
+- **La purge « à la fermeture » est retirée**, sans objet depuis que SituLab est résident. Rien ne s'active tout seul : les agents qui étaient cochés suivent le réglage global, les autres restent sur « jamais ».
+- **Confirmation par bouton**, après l'aperçu détaillé, à la place de la saisie de « PURGER ».
+
 ## [1.25.3] — 2026-12-25
 
 Accès à la **mini-vue** (le popover résident) depuis le **menu du picto**, pour les bureaux **Linux** où le clic gauche ne l'ouvre pas.

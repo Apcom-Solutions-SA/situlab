@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"situlab/internal/core"
+	"situlab/internal/nav"
 	"strconv"
 	"strings"
 
@@ -25,9 +26,16 @@ func codeFor(err error) int {
 		return 3
 	case errors.Is(err, core.ErrNoGit):
 		return 4
-	default:
-		return 1
 	}
+	switch navCode(err) { // dialogue avec le navigateur (1.26)
+	case nav.CodeRefused:
+		return 5
+	case nav.CodeExpired:
+		return 6
+	case nav.CodeLocked, nav.CodeForbidden, nav.CodeNotPaired, nav.CodeUnreachable:
+		return 7
+	}
+	return 1
 }
 
 // renderError émet une erreur structurée en JSON (ou un texte lisible) sur w.
@@ -35,7 +43,11 @@ func renderError(w *os.File, err error) {
 	if flagOutput == "json" {
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
-		_ = enc.Encode(map[string]any{"error": map[string]string{"message": err.Error()}})
+		detail := map[string]string{"message": err.Error()}
+		if code := navCode(err); code != "" {
+			detail["code"] = code
+		}
+		_ = enc.Encode(map[string]any{"error": detail})
 		return
 	}
 	fmt.Fprintln(w, "erreur : "+err.Error())

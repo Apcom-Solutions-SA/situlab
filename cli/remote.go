@@ -24,7 +24,21 @@ import (
 // remote est le client CLI : il relaie chaque appel au DÉMON résident (qui détient la
 // session et affiche la modale PIN). Connexion paresseuse — les commandes qui n'ont
 // besoin de rien (version, aide) ne démarrent jamais le démon.
-type remote struct{ cl *ipc.Client }
+type remote struct {
+	cl   *ipc.Client
+	last time.Time // dernier échange
+}
+
+// staleAfter : au-delà, la connexion est rouverte avant usage. Le démon coupe une connexion muette 5 minutes.
+const staleAfter = 4 * time.Minute
+
+// drop oublie une connexion perdue ou trop ancienne : l'appel suivant en ouvre une autre.
+func (r *remote) drop() {
+	if r.cl != nil {
+		_ = r.cl.Close()
+		r.cl = nil
+	}
+}
 
 func newRemote() *remote { return &remote{} }
 
@@ -34,6 +48,10 @@ var clientActor = "cli"
 
 // ensure garantit une connexion au démon ; s'il est absent, le démarre puis réessaie.
 func (r *remote) ensure() error {
+	if r.cl != nil && !r.last.IsZero() && time.Since(r.last) > staleAfter {
+		r.drop()
+	}
+	r.last = time.Now()
 	if r.cl != nil {
 		return nil
 	}
@@ -42,7 +60,7 @@ func (r *remote) ensure() error {
 		r.cl = cl
 		return nil
 	}
-	if err := startDaemon(); err != nil {
+	if err := launch(); err != nil {
 		return err
 	}
 	deadline := time.Now().Add(8 * time.Second)
@@ -56,10 +74,13 @@ func (r *remote) ensure() error {
 	return errors.New("impossible de joindre le démon SituLab (il ne répond pas)")
 }
 
+// launch démarre SituLab. Les tests le neutralisent : leur propre exécutable se relancerait sans fin.
+var launch = startDaemon
+
 // startDaemon lance le binaire SituLab sans argument : il ouvre la fenêtre ET démarre le
 // démon (serveur IPC). Process détaché : la CLI n'attend pas.
 func startDaemon() error {
-	exe, err := os.Executable()
+	exe, err := config.SelfExe()
 	if err != nil {
 		return err
 	}
@@ -119,8 +140,10 @@ func (r *remote) call(op string, a daemon.Args, out any) error {
 	raw, _ := json.Marshal(a)
 	resp, err := r.cl.Call(ipc.Request{Op: op, Args: raw, Actor: clientActor})
 	if err != nil {
+		r.drop() // la fenêtre qui servait s'est fermée : une autre a pu prendre le relais
 		return err
 	}
+	r.last = time.Now()
 	if !resp.OK {
 		return kindError{msg: resp.Err, kind: resp.Kind}
 	}

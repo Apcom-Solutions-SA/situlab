@@ -23,6 +23,7 @@ import (
 	"situlab/internal/config"
 	"situlab/internal/core"
 	"situlab/internal/ipc"
+	"situlab/internal/nav"
 )
 
 const (
@@ -36,6 +37,7 @@ const (
 type Daemon struct {
 	svc      *core.Service
 	prompter PINPrompter
+	nav      *nav.Hub // dialogue avec le navigateur ; nil s'il n'est pas confié à ce démon
 }
 
 // New construit le démon autour d'un noyau et d'un prompteur de PIN.
@@ -45,7 +47,7 @@ func New(svc *core.Service, prompter PINPrompter) *Daemon {
 
 // Serve démarre l'écoute sur le socket local.
 func (d *Daemon) Serve(path string) (*ipc.Server, error) {
-	return ipc.Listen(path, d.handle)
+	return ipc.ListenStreams(path, d.handle, d.navStreams())
 }
 
 func (d *Daemon) handle(req ipc.Request) ipc.Response {
@@ -722,6 +724,8 @@ func (d *Daemon) dispatch(op string, a Args) (any, error) {
 		return map[string]string{"level": d.svc.JournalLevel()}, nil
 	case OpJournalClear:
 		return nil, d.svc.JournalClear()
+	case OpNavStatus, OpNavTabs, OpNavShares, OpNavPage, OpNavShareRead, OpNavRelay:
+		return d.navDispatch(op, a)
 
 	// --- Dépôts SFTP (v1.22) ---
 	case OpSFTPList:

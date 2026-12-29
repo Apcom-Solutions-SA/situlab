@@ -273,7 +273,7 @@ function iaTokenName() { return "IA-SituLab"; }
 // liste de dépôts ni de commandes imposées. On dit à l'IA où est l'outil, de lire la fiche
 // AGENTS.md (mode d'emploi + collaboration), de regarder l'état et de nous dire ce qu'elle en
 // pense. exe = chemin complet de l'exécutable (résout le « pas dans le PATH »). kind = "mcp" | "cli".
-function firstPromptText(kind, exe, docPath) {
+function firstPromptText(kind, exe, docPath, navLine) {
   exe = exe || "situlab";
   const isMcp = kind === "mcp";
   // Message SOBRE et TÉLÉDIRIGÉ (1.18.4, retour #4) : moins de prose, et il amorce seul le travail —
@@ -294,6 +294,7 @@ function firstPromptText(kind, exe, docPath) {
     "",
     acces,
     fiche,
+    ...(navLine ? [navLine] : []),
     amorce,
   ].join("\n");
 }
@@ -304,8 +305,8 @@ function firstPromptText(kind, exe, docPath) {
 // [{type:"kernel"|"spoke", name}]. Si targets vide → retombe sur le message global (firstPromptText).
 // ctx (1.24.2) = { reposBySpoke:{spokeLower:[{name,owner,repo}]}, spokesByKernel:{kernelLower:[names]} } :
 // complète chaque cible par ses relations (un spoke ← ses dépôts git ; un KERNEL → ses spokes). Brut.
-function targetedPromptText(kind, exe, docPath, targets, ctx) {
-  if (!targets || !targets.length) return firstPromptText(kind, exe, docPath);
+function targetedPromptText(kind, exe, docPath, targets, ctx, navLine) {
+  if (!targets || !targets.length) return firstPromptText(kind, exe, docPath, navLine);
   ctx = ctx || {};
   const reposBySpoke = ctx.reposBySpoke || {}, spokesByKernel = ctx.spokesByKernel || {};
   exe = exe || "situlab";
@@ -351,6 +352,7 @@ function targetedPromptText(kind, exe, docPath, targets, ctx) {
     "",
     acces,
     fiche,
+    ...(navLine ? [navLine] : []),
     ordre,
   ];
   if (rel.length) {
@@ -367,7 +369,7 @@ function targetedPromptText(kind, exe, docPath, targets, ctx) {
 // LARGE (retours nouveaux ET derniers traités, dernières versions) — PUIS demande le job du jour (traitement
 // de retour OU dev logiciel lié, souvent le même spoke), sans l'orienter d'avance. wd = {conn, slug, name,
 // git} ; chain = WebDAVChain du cœur (maillons résolus, best-effort).
-function webdavPromptText(kind, exe, docPath, wd, chain) {
+function webdavPromptText(kind, exe, docPath, wd, chain, navLine) {
   exe = exe || "situlab";
   const isMcp = kind === "mcp";
   const name = (wd && (wd.name || wd.slug)) || "ce projet";
@@ -384,6 +386,7 @@ function webdavPromptText(kind, exe, docPath, wd, chain) {
     "",
     acces,
     fiche,
+    ...(navLine ? [navLine] : []),
   ];
   // Guide agent de la PLATEFORME lab : on POINTE vers le manuel du lab (lu en direct, à jour) plutôt
   // que de décrire le lab ici (prose figée dans la build, qui vieillit). Garde-fou de médiation collé
@@ -526,18 +529,19 @@ async function aiHelloModal(kind) {
 
   let tab = "global";
   openModal("Dire bonjour à mon agent", body, async () => {
+    let navLine = ""; try { navLine = navPromptLine(kind, await App().NavState()); } catch (_) {} // 21-nav.js
     if (tab === "open") {
       const chosen = Array.from(document.querySelectorAll(".hello-chip.on")).map((c) => targets[+c.dataset.i]).filter(Boolean);
       if (!chosen.length) { toast("Choisissez au moins une cible à ouvrir", "err"); return; }
-      await copyPrompt(targetedPromptText(kind, exe, docPath, chosen, helloCtx), { close: true, title: "Message d'ouverture" });
+      await copyPrompt(targetedPromptText(kind, exe, docPath, chosen, helloCtx, navLine), { close: true, title: "Message d'ouverture" });
     } else if (tab === "webdav") {
       const sel = document.querySelector(".hello-chip.wd.on");
       if (!sel) { toast("Choisissez une maquette lab", "err"); return; }
       const wd = webdav[+sel.dataset.wd];
       let chain = null; try { chain = await App().WebDAVChain(wd.conn, wd.slug); } catch (e) { if (isLocked(e)) return handleLock(); }
-      await copyPrompt(webdavPromptText(kind, exe, docPath, wd, chain), { close: true, title: "Message lab" });
+      await copyPrompt(webdavPromptText(kind, exe, docPath, wd, chain, navLine), { close: true, title: "Message lab" });
     } else {
-      await copyPrompt(firstPromptText(kind, exe, docPath), { close: true, title: "Message de présentation" });
+      await copyPrompt(firstPromptText(kind, exe, docPath, navLine), { close: true, title: "Message de présentation" });
     }
   });
   const card = document.querySelector("#modal .modal-card");
@@ -621,6 +625,7 @@ async function renderAssistantIA() {
       <div class="ia-hero-txt"><div class="view-title">Agent IA</div>
         <div class="ia-hero-sub">Branchez votre IA à SituLab. Elle lit votre fiche, cartographie votre mémoire, et agit sous votre PIN.</div></div>
     </div>
+    <div id="ia-purge-alert"></div>
     <div class="ia-steps">
       <div class="ia-step" id="ia-step1">
         <div class="ia-step-h"><span class="ia-step-n" id="ia-n1">1</span><span>Fiche de collaboration</span></div>
@@ -637,7 +642,7 @@ async function renderAssistantIA() {
           <span class="ia-purge-caret" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
         </button>
         <div class="ia-purge-body acc-collapsed" id="ia-purge-body">
-          <p class="sub">Les agents IA accumulent sessions, journaux et caches, et n'effacent rien d'eux-mêmes. Remise à blanc franche : seuls le login et le minimum qui fait tourner l'agent sont gardés. Irréversible ; vos dépôts et fichiers ne sont pas touchés.</p>
+          <p class="sub">Les agents IA accumulent sessions, journaux, caches et espaces de travail temporaires. La purge les efface définitivement. Restent en place : vos logins, vos réglages et les sessions ouvertes.</p>
           <div id="agent-purge-list"><div class="skeleton"></div></div>
         </div>
       </div>
@@ -651,17 +656,16 @@ async function renderAssistantIA() {
   if (el("ia-n1")) el("ia-n1").classList.toggle("done", exists);
   if (el("ia-n1")) el("ia-n1").textContent = exists ? "✓" : "1";
   if (el("ia-step2")) el("ia-step2").classList.toggle("ia-step-off", !exists);
-  // Card « Effacer les données des agents IA » : accordéon, déplié au clic (sa place est ici, sur la
-  // page Agent IA, plus dans les Réglages). La liste des agents se peint à la première ouverture.
+  refreshPurgeStatus(); // échéance manquée : la question se pose en tête de page
+  // Carte de purge : accordéon déplié au clic. Les volumes sont recalculés à chaque ouverture.
   const pt = el("ia-purge-toggle");
   if (pt) {
-    let loaded = false;
     pt.onclick = () => {
       const card = el("ia-purge"), body = el("ia-purge-body");
       const open = card.classList.toggle("open");
       body.classList.toggle("acc-collapsed", !open);
       pt.setAttribute("aria-expanded", open ? "true" : "false");
-      if (open && !loaded) { loaded = true; renderAgentPurge(); }
+      if (open) renderAgentPurge();
     };
   }
 }
@@ -704,15 +708,17 @@ function renderIaDocState(exists, docPath) {
     return;
   }
   box.innerHTML = `<div class="ia-ok">✓ Enregistrée à la source</div>
+    <div id="ia-doc-when" class="ia-doc-when"></div>
     <code class="ia-pathbox" title="Chemin à donner à votre agent (déjà inclus dans le message de présentation)">${esc(docPath)}</code>
     <div class="ia-card-act">
       <button class="btn btn-ghost btn-sm" id="ia-doc-view">Consulter</button>
-      <button class="btn btn-ghost btn-sm" id="ia-doc-resave">Mettre à jour</button>
+      <button class="btn btn-ghost btn-sm" id="ia-doc-resave" title="Vérifier et mettre à jour tout de suite">Mettre à jour</button>
       <button class="btn btn-ghost btn-sm" id="ia-doc-deposit" title="Déplacer le fichier agent dans un autre dossier">Déplacer dans un autre dossier…</button>
       <button class="icon-del" id="ia-doc-del" title="Supprimer la fiche et refaire la mise en route" aria-label="Supprimer la fiche de collaboration">${ICO_TRASH}</button>
     </div>`;
   el("ia-doc-view").onclick = async () => { try { infoModal("AGENTS.md", `<div class="md-render" style="max-height:60vh;overflow:auto">${mdToHTML(await App().Doc())}</div>`); } catch (_) {} };
   el("ia-doc-resave").onclick = saveAgentsDocToSource;
+  renderIaDocWhen();
   el("ia-doc-deposit").onclick = installDirectives;
   el("ia-doc-del").onclick = deleteAgentsDoc;
 }
@@ -720,17 +726,30 @@ function renderIaDocState(exists, docPath) {
 // deleteAgentsDoc : supprime la fiche à la source → re-verrouille « Brancher mon agent » et permet de
 // refaire la procédure autant de fois qu'on veut (1.18.1).
 function deleteAgentsDoc() {
-  openModal("Supprimer la fiche de collaboration ?", `<div class="field"><div class="callout warn">La fiche <code>AGENTS.md</code> enregistrée à la source sera supprimée. « Brancher mon agent » se reverrouille ; vous pourrez la redéposer et recommencer autant de fois que nécessaire.</div></div>`, async () => {
+  openModal("Supprimer la fiche de collaboration ?", `<div class="field"><div class="callout warn">La fiche <code>AGENTS.md</code> enregistrée à la source sera supprimée. « Brancher mon agent » se reverrouille ; vous pourrez la redéposer et recommencer autant de fois que nécessaire. Vos notes « Notre collaboration » ne reviennent pas d'elles-mêmes : SituLab en garde un exemplaire daté dans le même dossier.</div></div>`, async () => {
     try { await App().DeleteAgentsDocFromSource(); closeModal(); toast("Fiche supprimée", "ok"); renderAssistantIA(); }
     catch (e) { toast(cleanErr(e), "err"); }
   });
   if (el("modal-ok")) { el("modal-ok").textContent = "Supprimer"; el("modal-ok").classList.add("danger-btn"); }
 }
 
+// renderIaDocWhen : dernière mise à jour de la fiche et dernière vérification. Rafraîchi en direct.
+async function renderIaDocWhen() {
+  if (!el("ia-doc-when")) return;
+  let s; try { s = await App().AgentsDocStatus(); } catch (_) { return; }
+  const box = el("ia-doc-when"); if (!box || !s.exists) return;
+  const checked = navWhen(s.checked);
+  box.innerHTML = `<div>Dernière mise à jour : <b>${esc(navWhen(s.updated))}</b>${s.version ? ` · SituLab ${esc(s.version)}` : ""}</div>
+    ${(s.what || []).map((w) => `<div class="muted">${esc(w)}</div>`).join("")}
+    <div class="muted">${checked ? `Vérifiée le ${esc(checked)}, puis toutes les 30 minutes.` : "Vérifiée toutes les 30 minutes."} <button type="button" class="lnk" id="ia-doc-journal">Journal ›</button></div>
+    ${s.err ? `<div class="inline-error">Mise à jour impossible : ${esc(s.err)}</div>` : ""}`;
+  el("ia-doc-journal").onclick = () => { state.settabTarget = "journal"; navTo("settings"); };
+}
+
 async function saveAgentsDocToSource() {
   try {
-    const p = await App().SaveAgentsDocToSource();
-    toast("Fiche enregistrée : " + shortPath(p), "ok");
+    const changed = await App().SaveAgentsDocToSource();
+    toast(changed ? "Fiche mise à jour" : "Fiche déjà à jour", "ok");
     renderAssistantIA();
   } catch (e) { toast(cleanErr(e), "err"); }
 }

@@ -38,6 +38,9 @@ type Project struct {
 	// → spoke » : un agent qui travaille sur une maquette sait quel spoke ouvrir (sa procédure de lancement)
 	// pour se contextualiser. Simple POINTEUR projet→spoke (désignation FENÊTRE) ; HORS SecurityDigest.
 	SpokeRef string `json:"spoke_ref,omitempty"`
+	// WebOrigins : adresses web du projet (1.26), chacune réduite à son origine (« https://exemple.ch »). Relie
+	// une page ouverte dans le navigateur à son dépôt et à son spoke. Simple pointeur ; HORS SecurityDigest.
+	WebOrigins []string `json:"web_origins,omitempty"`
 	// Corpus : fichiers/dossiers de clouds CORPUS reliés à ce projet (mémoire situative, v1.18.2).
 	// Simple POINTEUR projet→(cloud, chemins) : ne décide d'AUCUN droit (l'accès IA reste décidé par
 	// FileCloud.AllowedDirs/DeniedDirs). HORS SecurityDigest.

@@ -28,6 +28,10 @@ func TestMCPInitializeAndList(t *testing.T) {
 	if len(lines) != 3 {
 		t.Fatalf("attendu 3 réponses, obtenu %d : %q", len(lines), out.String())
 	}
+	// Ligne 1 : la consigne d'accueil donne la route du navigateur.
+	if !strings.Contains(lines[0], `"instructions"`) || !strings.Contains(lines[0], "nav_status") {
+		t.Errorf("consigne d'accueil absente : %s", lines[0])
+	}
 	// Ligne 2 : tools/list doit contenir au moins repo_create et whoami.
 	if !strings.Contains(lines[1], `"whoami"`) || !strings.Contains(lines[1], `"repo_create"`) {
 		t.Errorf("tools/list incomplet : %s", lines[1])

@@ -246,9 +246,8 @@ func (t *trayController) handleClicks() {
 			}
 		case <-t.miQuit.ClickedCh:
 			if t.app != nil {
-				t.app.QuitApp()
+				t.app.QuitApp() // peut être annulé par l'utilisateur : la boucle continue jusqu'à stop()
 			}
-			return
 		}
 	}
 }

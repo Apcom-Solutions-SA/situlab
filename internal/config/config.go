@@ -106,8 +106,10 @@ type Config struct {
 	// réduit). On ne stocke donc que les groupes explicitement coupés (false) ou rallumés (true).
 	Modules map[string]bool `json:"modules,omitempty"`
 
-	// ClosePurgeAgents (1.18.5) : clés des agents IA (knownAgents) pour lesquels l'utilisateur veut une
-	// purge PROPOSÉE à la fermeture de SituLab (modale intelligente). Vide = aucune proposition.
+	// AgentPurge (1.25.4) : purge automatique des données d'agents IA. nil = jamais réglée.
+	AgentPurge *AgentPurgeCfg `json:"agent_purge,omitempty"`
+	// ClosePurgeAgents (1.18.5 → 1.25.3) : ancienne liste « à la fermeture ». Lue une fois pour reprendre
+	// les agents choisis, puis vidée au premier enregistrement de AgentPurge.
 	ClosePurgeAgents []string `json:"close_purge_agents,omitempty"`
 
 	// Tray (1.22.13) : préférences de l'utilitaire résident (zone de notification). Aucun secret, hors
@@ -121,6 +123,13 @@ type Config struct {
 	// de config.json (hors SituLab) invalide la signature → le cœur retombe en position fermée (PIN
 	// exigé, lecture seule). N'est PAS un secret.
 	PolicySig string `json:"policy_sig,omitempty"`
+}
+
+// AgentPurgeCfg : réglage de la purge automatique des agents IA. Aucun secret.
+// Fréquences : never | halfhour | daily | weekly | monthly.
+type AgentPurgeCfg struct {
+	Freq      string            `json:"freq"`                // rythme global
+	Overrides map[string]string `json:"overrides,omitempty"` // agent → son propre rythme ; absent = global
 }
 
 // TrayPrefs : réglages de l'icône résidente de la zone de notification (1.22.13). Tous optionnels,

@@ -4,7 +4,11 @@
 package main
 
 import (
+	"os"
+	"os/exec"
 	"sync/atomic"
+
+	"situlab/internal/config"
 
 	wailsrt "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -166,6 +170,12 @@ func (a *App) presentInitial() {
 		a.showMini()
 		return
 	}
+	// Relance demandée depuis la fenêtre : on la rouvre, même si SituLab démarre d'ordinaire en tiroir.
+	if os.Getenv(relaunchEnv) != "" {
+		_ = os.Unsetenv(relaunchEnv)
+		a.showFull()
+		return
+	}
 	resident, startInTray := true, false
 	pinSet := false
 	if a.svc != nil {
@@ -181,12 +191,43 @@ func (a *App) presentInitial() {
 	a.showFull()
 }
 
-// QuitApp : quitter complètement l'utilitaire (menu du picto ou barre de titre). Retire le picto.
+// QuitApp : quitter complètement l'utilitaire (menu du picto ou bouton d'arrêt de la barre de titre).
 func (a *App) QuitApp() {
-	if a.tray != nil {
-		a.tray.stop()
+	a.relaunch.Store(false)
+	a.quit()
+}
+
+// RelaunchApp : fermer, puis rouvrir SituLab à neuf (la session repart verrouillée).
+func (a *App) RelaunchApp() {
+	a.relaunch.Store(true)
+	a.quit()
+}
+
+// quit ferme SituLab. S'il faut d'abord poser une question (sauvegarde due), la fenêtre est affichée :
+// posée dans une fenêtre repliée, la question restait invisible et SituLab tournait sans picto (corrigé
+// en 1.25.4). Le picto part dans shutdown.
+func (a *App) quit() {
+	if a.ctx == nil {
+		return
 	}
-	if a.ctx != nil {
-		wailsrt.Quit(a.ctx)
+	if a.mustAskBeforeClose() {
+		a.showFull()
 	}
+	a.quitting.Store(true)
+	wailsrt.Quit(a.ctx)
+}
+
+// relaunchEnv signale au nouveau processus qu'il est né d'une relance.
+const relaunchEnv = "SITULAB_RELAUNCH"
+
+// relaunchSelf ouvre un nouveau SituLab, indépendant de celui qui se termine.
+func relaunchSelf() error {
+	exe, err := config.SelfExe()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), relaunchEnv+"=1")
+	detachProcess(cmd)
+	return cmd.Start()
 }

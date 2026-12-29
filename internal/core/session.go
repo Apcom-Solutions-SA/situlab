@@ -11,6 +11,7 @@ import (
 
 	"situlab/internal/config"
 	"situlab/internal/keyring"
+	"situlab/internal/nav"
 	"situlab/internal/vault"
 )
 
@@ -48,8 +49,14 @@ func (s *Service) Purge() error {
 	}
 	// 2) Fermer la session en mémoire (DEK).
 	s.Lock()
+	s.docMu.Lock() // une vérification de la fiche en cours finit d'abord : elle ne recrée rien derrière nous
+	defer s.docMu.Unlock()
 	s.ioMu.Lock()
 	defer s.ioMu.Unlock()
+	// La déclaration auprès de Chromium vit hors du dossier de configuration (registre, dossier de Chromium).
+	if !config.Isolated() {
+		_ = nav.Undeclare(config.Dir())
+	}
 	// 3) Fiche AGENTS.md administrée à la source : effacement EXPLICITE (elle vit dans le dossier de
 	//    config, donc le RemoveAll ci-dessous la retire aussi — on l'enlève d'abord par clarté/robustesse).
 	_ = os.Remove(config.AgentsDocPath())

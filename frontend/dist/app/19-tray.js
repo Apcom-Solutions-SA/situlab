@@ -69,12 +69,16 @@ async function miniHealth() {
   try { const h = await sftpHealthCached(); sfTotal = (h || []).length; sfBad = (h || []).filter((c) => !c.ok).length; sfTone = healthTone(sfBad, sfTotal); }
   catch (e) { sfTone = "idle"; }
 
-  const pill = (id, tone, label) => tone === "none" ? "" :
-    `<button class="hpill ${tone}" data-h="${id}"><span class="hp-dot"></span>${esc(label)}</button>`;
+  let web = null;
+  try { web = navHealth(await App().NavState()); } catch (e) {}
+
+  const pill = (id, tone, label, title) => tone === "none" ? "" :
+    `<button class="hpill ${tone}" data-h="${id}"${title ? ` title="${esc(title)}"` : ""}><span class="hp-dot"></span>${esc(label)}</button>`;
   box.innerHTML =
       pill("git", gitTone, healthLabel("git", gitTone, gitBad, gitTotal))
     + pill("cloud", cloudTone, cloudTone === "idle" ? "Cloud ⏳" : healthLabel("cloud", cloudTone, cloudBad, cloudTotal))
-    + pill("sftp", sfTone, sfTone === "idle" ? "Lab ⏳" : healthLabel("sftp", sfTone, sfBad, sfTotal));
+    + pill("sftp", sfTone, sfTone === "idle" ? "Lab ⏳" : healthLabel("sftp", sfTone, sfBad, sfTotal))
+    + (web ? pill("nav", web.tone, web.label, web.title) : "");
   box.querySelectorAll("[data-h]").forEach((b) => {
     b.onclick = () => enterFullAt(() => { try { healthReconnect(b.dataset.h, "green"); } catch (_) {} });
   });
@@ -290,12 +294,56 @@ function openHello() {
   if (mini) fitMiniToModal(HELLO_W, () => document.body.classList.remove("mini-hello"));
 }
 
+// quitModal (1.25.4) : le bouton d'arrêt de la barre de titre. Trois issues : replier, relancer, fermer.
+// La petite scène du haut réagit au choix survolé. Utilisable session verrouillée.
+const BYE = {
+  stay: { ico: "tuck", t: "Laisser tourner", d: "Je me replie près de l'horloge. Sauvegardes et purges continuent.", say: "Je reste dans le coin." },
+  again: { ico: "relaunch", t: "Fermer et relancer", d: "Un redémarrage à neuf. Votre PIN sera redemandé.", say: "Un petit tour et je reviens." },
+  off: { ico: "power", t: "Fermer", d: "Tout s'arrête : ni sauvegarde ni purge automatique jusqu'au prochain lancement.", say: "Bonne nuit…" },
+};
+const BYE_W = 440;
+async function quitModal() {
+  let busy = "";
+  try { if (await App().BackupBusy()) busy = "Une sauvegarde est en cours : fermer l'interrompt."; } catch (_) {}
+  if (!busy && _purgeRun) busy = "Une purge est en cours : fermer l'interrompt.";
+  openModal("On s'arrête là ?", `<div class="bye" id="bye" data-mood="stay">
+    <div class="bye-scene" aria-hidden="true"><span class="bye-halo"></span><img class="bye-logo" src="logo.svg" alt="" />
+      <span class="bye-z">z</span><span class="bye-z">z</span><span class="bye-z">z</span></div>
+    <div class="bye-say" id="bye-say">${BYE.stay.say}</div>
+    ${busy ? `<div class="callout warn">${esc(busy)}</div>` : ""}
+    ${Object.entries(BYE).map(([k, c]) => `<button type="button" class="bye-card" data-bye="${k}"><span class="bye-ic">${ico(c.ico, 18)}</span>
+      <span class="bye-txt"><b>${c.t}</b><span>${c.d}</span></span></button>`).join("")}</div>`, null);
+  el("modal-ok").classList.add("hidden");
+  const box = el("bye");
+  const mood = (k) => { if (box.classList.contains("gone")) return; box.dataset.mood = k; el("bye-say").textContent = BYE[k].say; };
+  box.querySelectorAll("[data-bye]").forEach((b) => {
+    const k = b.dataset.bye;
+    b.onmouseenter = b.onfocus = () => mood(k);
+    b.onclick = () => byeGo(k);
+  });
+  try { fitMiniToModal(BYE_W); } catch (_) {}
+  box.querySelector("[data-bye]").focus();
+}
+
+// byeGo : joue le choix. Une sauvegarde due peut encore poser sa question avant la fermeture.
+async function byeGo(k) {
+  const box = el("bye"); if (!box || box.classList.contains("gone")) return;
+  if (k === "stay") { closeModal(); try { await App().DockToTray(); } catch (_) {} return; }
+  box.dataset.mood = k; el("bye-say").textContent = BYE[k].say;
+  box.classList.add("gone");
+  el("modal-cancel").classList.add("hidden");
+  await sleep(700); // le temps d'un au revoir
+  try { await (k === "again" ? App().RelaunchApp() : App().QuitApp()); }
+  catch (e) { closeModal(); toast(cleanErr(e), "err"); }
+}
+
 // trayBoot : branche la barre de titre, les événements de mode/verrou, le repli à la perte de focus,
 // et applique l'état initial. Attend le pont Wails (comme boot()).
 async function trayBoot() {
   for (let i = 0; i < 120 && !(window.go && window.go.main && window.go.main.App); i++) await sleep(50);
   const bind = (id, fn) => { const e = el(id); if (e) e.onclick = fn; };
   bind("tb-dock", () => { try { App().DockToTray(); } catch (_) {} });
+  bind("tb-quit", quitModal);
   bind("tb-expand", () => { try { App().EnterFull(); } catch (_) {} });
   try { window.runtime.EventsOn("window:mode", applyWindowMode); } catch (_) {}
   try {

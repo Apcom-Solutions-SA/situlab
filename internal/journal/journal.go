@@ -50,7 +50,16 @@ type Entry struct {
 	Err    string    `json:"err,omitempty"` // message épuré (vide si succès)
 	DurMs  int64     `json:"ms,omitempty"`
 	Intent string    `json:"intent,omitempty"` // « pourquoi » libre d'un agent, si fourni
+	Status string    `json:"status,omitempty"` // état plus fin que OK : StatusPartial | StatusMissed (vide = OK fait foi)
+	Detail []string  `json:"detail,omitempty"` // compte rendu, une ligne par élément traité
+	Keep   bool      `json:"-"`                // retenue dès que le journal est actif, même réussie
 }
+
+// États intermédiaires d'une opération.
+const (
+	StatusPartial = "partial" // faite, mais incomplète
+	StatusMissed  = "missed"  // prévue, non réalisée
+)
 
 // Journal écrit et relit le fichier. Concurrent-safe (mutex), best-effort (une écriture qui échoue ne
 // remonte jamais à l'appelant : le journal ne doit jamais casser une opération).
@@ -105,7 +114,7 @@ func retain(level Level, ok bool) bool {
 func (j *Journal) Log(e Entry) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if !retain(j.level, e.OK) {
+	if !retain(j.level, e.OK && e.Status == "" && !e.Keep) {
 		return
 	}
 	if e.Time.IsZero() {
@@ -113,6 +122,9 @@ func (j *Journal) Log(e Entry) {
 	}
 	e.Err = scrub(e.Err)
 	e.Intent = scrub(e.Intent)
+	for i, d := range e.Detail {
+		e.Detail[i] = scrub(d)
+	}
 	line, err := json.Marshal(e)
 	if err != nil {
 		return
@@ -214,7 +226,7 @@ func readFile(fp string, onlyErr bool) ([]Entry, error) {
 		if json.Unmarshal(sc.Bytes(), &e) != nil {
 			continue
 		}
-		if onlyErr && e.OK {
+		if onlyErr && e.OK && e.Status == "" {
 			continue
 		}
 		ents = append(ents, e)

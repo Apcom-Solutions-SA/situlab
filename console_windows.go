@@ -6,6 +6,8 @@
 package main
 
 import (
+	"os/exec"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -27,4 +29,9 @@ func releaseOwnConsole() {
 	if n <= 1 { // console allouée pour nous seuls -> on la libère
 		_, _, _ = freeConsole.Call()
 	}
+}
+
+// detachProcess : le programme lancé n'hérite d'aucune console et n'en ouvre pas (pas d'éclair noir).
+func detachProcess(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.DETACHED_PROCESS}
 }

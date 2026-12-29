@@ -5,14 +5,17 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
+	"situlab/internal/config"
 	"situlab/internal/core"
 	"situlab/internal/daemon"
+	"situlab/internal/nav"
 
 	"github.com/spf13/cobra"
 )
@@ -78,6 +81,21 @@ func cmdMCP() *cobra.Command {
 	return c
 }
 
+// mcpInstructions est la consigne d'accueil remise à l'agent : la fiche à lire et la route du navigateur.
+func mcpInstructions() string {
+	text := "SituLab est la porte unique vers le git, les clouds et la mémoire (KERNEL, spokes) de l'utilisateur. " +
+		"Lecture : session déverrouillée. Écriture : SituLab demande le PIN à l'utilisateur, sur son poste, selon ses réglages."
+	if p := config.AgentsDocPath(); fileExists(p) {
+		text += " Lis d'abord la fiche : " + p + "."
+	}
+	return text + " Navigateur : nav_status dit lequel est appairé et relié, nav_page demande une page à l'utilisateur."
+}
+
+func fileExists(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && !fi.IsDir()
+}
+
 // runMCP lit les requêtes JSON-RPC ligne par ligne et écrit les réponses sur out. Seules
 // des trames JSON-RPC sont émises sur stdout ; toute trace éventuelle irait sur stderr.
 func runMCP(in io.Reader, out io.Writer) error {
@@ -88,8 +106,7 @@ func runMCP(in io.Reader, out io.Writer) error {
 		byName[t.Name] = t
 	}
 
-	sc := bufio.NewScanner(in)
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024) // lignes jusqu'à 8 Mo
+	input := readLines(in)
 	enc := json.NewEncoder(out)
 
 	send := func(resp rpcResponse) {
@@ -97,11 +114,7 @@ func runMCP(in io.Reader, out io.Writer) error {
 		_ = enc.Encode(resp) // Encoder ajoute le retour-ligne (délimiteur stdio)
 	}
 
-	for sc.Scan() {
-		line := sc.Bytes()
-		if len(line) == 0 {
-			continue
-		}
+	for line, more := input.next(); more; line, more = input.next() {
 		var req rpcRequest
 		if err := json.Unmarshal(line, &req); err != nil {
 			send(rpcResponse{Error: &rpcError{Code: -32700, Message: "JSON invalide"}})
@@ -112,10 +125,12 @@ func runMCP(in io.Reader, out io.Writer) error {
 
 		switch req.Method {
 		case "initialize":
+			setClientName(req.Params)
 			send(rpcResponse{ID: req.ID, Result: map[string]any{
 				"protocolVersion": mcpProtocolVersion,
 				"capabilities":    map[string]any{"tools": map[string]any{}},
 				"serverInfo":      map[string]any{"name": "situlab", "version": version},
+				"instructions":    mcpInstructions(),
 			}})
 		case "ping":
 			send(rpcResponse{ID: req.ID, Result: map[string]any{}})
@@ -150,9 +165,18 @@ func runMCP(in io.Reader, out io.Writer) error {
 			// côté des actions que SituLab constate. On le pose pour CET appel (MCP est séquentiel) via le
 			// même canal que la CLI ; vide si absent → aucune fuite vers l'appel suivant. Pur affichage.
 			flagIntent = argStr(p.Arguments, "intent")
-			res, err := t.Handler(p.Arguments)
+			res, err, cancelled := input.during(req.ID, func() (any, error) { return t.Handler(p.Arguments) }, func(id json.RawMessage) {
+				send(rpcResponse{ID: id, Result: map[string]any{}})
+			})
+			if cancelled {
+				continue // le client a retiré sa demande : il n'attend plus de réponse
+			}
 			if err != nil {
-				send(rpcResponse{ID: req.ID, Result: toolError(err.Error())})
+				msg := err.Error()
+				if code := navCode(err); code != "" {
+					msg += " (code : " + code + ")"
+				}
+				send(rpcResponse{ID: req.ID, Result: toolError(msg)})
 				continue
 			}
 			send(rpcResponse{ID: req.ID, Result: toolText(res)})
@@ -163,13 +187,98 @@ func runMCP(in io.Reader, out io.Writer) error {
 			send(rpcResponse{ID: req.ID, Error: &rpcError{Code: -32601, Message: "méthode inconnue : " + req.Method}})
 		}
 	}
-	return sc.Err()
+	return input.err
+}
+
+// mcpInput lit l'entrée en continu, pour qu'un client puisse annuler un appel pendant qu'il s'exécute.
+type mcpInput struct {
+	lines chan []byte
+	queue [][]byte // lignes reçues pendant un appel, à traiter après lui
+	ended bool
+	err   error // lisible une fois lines fermé
+}
+
+func readLines(in io.Reader) *mcpInput {
+	m := &mcpInput{lines: make(chan []byte)}
+	go func() {
+		defer close(m.lines)
+		sc := bufio.NewScanner(in)
+		sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024) // lignes jusqu'à 8 Mo
+		for sc.Scan() {
+			if len(sc.Bytes()) > 0 {
+				m.lines <- append([]byte(nil), sc.Bytes()...)
+			}
+		}
+		m.err = sc.Err()
+	}()
+	return m
+}
+
+func (m *mcpInput) next() ([]byte, bool) {
+	if len(m.queue) > 0 {
+		line := m.queue[0]
+		m.queue = m.queue[1:]
+		return line, true
+	}
+	line, more := <-m.lines
+	return line, more
+}
+
+// during exécute un appel en continuant de lire : un ping reçoit sa réponse, l'annulation de cet appel ou le
+// départ du client arrête son contexte, le reste attend son tour.
+func (m *mcpInput) during(id json.RawMessage, run func() (any, error), pong func(json.RawMessage)) (res any, err error, cancelled bool) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	callCtx = ctx
+	if m.ended {
+		cancel()
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		res, err = run()
+	}()
+	lines := m.lines
+	if m.ended {
+		lines = nil
+	}
+	for {
+		select {
+		case <-done:
+			return res, err, cancelled
+		case line, more := <-lines:
+			if !more {
+				m.ended, lines = true, nil
+				cancel()
+				continue
+			}
+			var req rpcRequest
+			_ = json.Unmarshal(line, &req)
+			switch {
+			case req.Method == "ping" && len(req.ID) > 0:
+				pong(req.ID)
+			case req.Method == "notifications/cancelled":
+				var p struct {
+					ID json.RawMessage `json:"requestId"`
+				}
+				_ = json.Unmarshal(req.Params, &p)
+				if string(p.ID) == string(id) {
+					cancelled = true
+					cancel()
+				}
+			default:
+				m.queue = append(m.queue, line)
+			}
+		}
+	}
 }
 
 // toolText emballe un résultat d'outil en contenu texte MCP (JSON lisible).
 func toolText(v any) map[string]any {
 	var text string
 	switch s := v.(type) {
+	case *nav.Packet:
+		return packetContent(s)
 	case string:
 		text = s
 	default:
@@ -276,7 +385,7 @@ func ok() map[string]any { return map[string]any{"status": "ok"} }
 // mcpTools déclare les outils exposés (mêmes capacités noyau que la CLI). Lectures sans PIN ;
 // mutations distantes sous PIN (la fenêtre du bureau s'ouvre, l'humain confirme).
 func mcpTools() []mcpTool {
-	return []mcpTool{
+	return append(mcpNavTools(), []mcpTool{
 		// --- Lectures ---
 		{"whoami", "Qui suis-je sur l'instance (compte, droits).", obj(map[string]any{"instance": instProp}),
 			func(a map[string]any) (any, error) { return svc.Whoami(argStr(a, "instance")) }},
@@ -856,7 +965,7 @@ func mcpTools() []mcpTool {
 				}
 				return svc.JournalRead(lim, argBool(a, "errors_only", false))
 			}},
-	}
+	}...)
 }
 
 // argStrSlice extrait un tableau de chaînes d'un argument JSON.

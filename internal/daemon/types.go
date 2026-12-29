@@ -3,6 +3,8 @@
 
 package daemon
 
+import "situlab/internal/nav"
+
 // Args porte les paramètres de toutes les opérations (seuls les champs utiles sont remplis).
 type Args struct {
 	Instance    string   `json:"instance,omitempty"`
@@ -100,6 +102,8 @@ type Args struct {
 	IfMatch     string `json:"if_match,omitempty"`      // lab.file-write/move : ETag attendu (anti-écrasement, 412 sinon)
 	IfNoneMatch string `json:"if_none_match,omitempty"` // lab.manifest/file-read : ETag connu (304 = inchangé, cache)
 	Hash        bool   `json:"hash,omitempty"`          // lab.manifest : demander les empreintes sha256
+	// Dialogue avec le navigateur (1.26).
+	Nav *NavArgs `json:"nav,omitempty"`
 }
 
 // FileArg : une part fichier d'un upload labdata (champ du modèle → chemin LOCAL lu par SituLab). Le contenu
@@ -107,6 +111,15 @@ type Args struct {
 type FileArg struct {
 	Field string `json:"field"`
 	Path  string `json:"path"`
+}
+
+// NavArgs : une demande d'agent au navigateur. Agent vient du programme qui appelle (CLI) ou
+// du nom annoncé par le client MCP ; la raison montrée à l'utilisateur est Args.Intent.
+type NavArgs struct {
+	nav.PageQuery
+	Agent   string `json:"agent,omitempty"`
+	Project string `json:"project,omitempty"`
+	Share   string `json:"share,omitempty"` // nav.share-read : identifiant, ou « last »
 }
 
 // Status est l'état renvoyé par OpStatus.

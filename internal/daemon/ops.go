@@ -211,4 +211,13 @@ const (
 	OpJournalRead  = "journal.read"
 	OpJournalLevel = "journal.level"
 	OpJournalClear = "journal.clear"
+	// Dialogue avec le navigateur (1.26). Lectures : ni PIN, ni déverrouillage, ni reverrouillage. L'utilisateur
+	// décide dans son navigateur. Les trois dernières sont des opérations à canal durable (voir nav.go) ;
+	// nav.relais est réservée à l'hôte natif.
+	OpNavStatus    = "nav.status"
+	OpNavTabs      = "nav.tabs"
+	OpNavShares    = "nav.shares"
+	OpNavPage      = "nav.page"
+	OpNavShareRead = "nav.share-read"
+	OpNavRelay     = "nav.relais"
 )

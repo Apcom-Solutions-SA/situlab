@@ -63,6 +63,9 @@ Un seul binaire : sans argument il ouvre la fenêtre, avec une commande il agit 
 accès partagent le même noyau et le même point de consentement PIN. Les réglages (rôles, politique PIN,
 projets) restent réservés à la fenêtre.
 
+Avec l'extension SituLab pour Chromium, un agent peut aussi demander à voir une page ouverte dans votre
+navigateur. Vous décidez de chaque demande, et rien ne peut agir dans la page.
+
 ```
 situlab                         # ouvre la fenêtre
 situlab repo list --output json # mode agent (CLI)

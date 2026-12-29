@@ -8,8 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"situlab/internal/config"
-	"situlab/internal/core"
-	"strings"
+	"situlab/internal/ipc"
 )
 
 // AppVersion renvoie la version.
@@ -33,38 +32,6 @@ func (a *App) AgentsDocPath() string { return config.AgentsDocPath() }
 func (a *App) AgentsDocExists() bool {
 	fi, err := os.Stat(config.AgentsDocPath())
 	return err == nil && !fi.IsDir()
-}
-
-// SaveAgentsDocToSource écrit (ou réécrit) la fiche de référence AGENTS.md dans le dossier de
-// configuration de SituLab. Contrairement à un dépôt dans un projet, cette copie est UNIQUE, stable
-// et survit aux mises à jour : c'est elle que l'agent lira au chemin indiqué (v1.17). Renvoie le chemin.
-func (a *App) SaveAgentsDocToSource() (string, error) {
-	if err := a.ready(); err != nil {
-		return "", err
-	}
-	p := config.AgentsDocPath()
-	content := agentsDoc + "\n\n## Notre collaboration (maintenue avec mon IA)\n\n" +
-		"_Cette section est la nôtre : notes de travail entre moi et mon assistant. Mon IA peut la compléter ; je peux l'éditer dans SituLab (Agent IA)._\n\n" +
-		strings.TrimSpace(a.svc.AgentNotes()) + "\n"
-	if err := os.MkdirAll(config.Dir(), 0o700); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
-		return "", err
-	}
-	return p, nil
-}
-
-// DeleteAgentsDocFromSource supprime la fiche AGENTS.md enregistrée à la source, pour permettre de
-// refaire la mise en route depuis zéro (1.18.1). Idempotent : pas d'erreur si elle n'existe pas.
-func (a *App) DeleteAgentsDocFromSource() error {
-	if err := a.ready(); err != nil {
-		return err
-	}
-	if err := os.Remove(config.AgentsDocPath()); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return nil
 }
 
 // Modules renvoie l'état des groupes de modules d'interface (v1.13).
@@ -104,38 +71,16 @@ func (a *App) Purge() error {
 	if err := a.ready(); err != nil {
 		return err
 	}
-	if a.daemonSrv != nil {
-		a.daemonSrv.Close()
-		a.daemonSrv = nil
+	if !a.resident.Load() && ipc.Alive(ipc.SocketPath()) {
+		return errors.New("une autre fenêtre SituLab est ouverte : fermez-la, puis recommencez")
+	}
+	_ = os.WriteFile(purgeMark(), nil, 0o600) // une autre fenêtre ne reprend pas le démon pendant l'effacement
+	defer func() { _ = os.Remove(purgeMark()) }()
+	a.stopDaemon()
+	if a.resident.Load() {
+		a.nav.Forget() // plus aucune liaison n'écrit dans le dossier qui va disparaître
 	}
 	return a.svc.Purge()
-}
-
-// Agents liste les agents IA détectés sur ce poste, avec leur poids (toujours affiché) et la date de
-// dernière purge (retour #14). Lecture seule.
-func (a *App) Agents() []core.AgentInfo {
-	if err := a.ready(); err != nil {
-		return nil
-	}
-	return a.svc.Agents()
-}
-
-// AgentPurgePreview liste les entrées de premier niveau du dossier d'un agent (gardées / effacées, avec
-// poids), pour montrer l'arbre dans la confirmation de purge (retour #14). Lecture seule.
-func (a *App) AgentPurgePreview(key string) ([]core.AgentEntry, error) {
-	if err := a.ready(); err != nil {
-		return nil, err
-	}
-	return a.svc.AgentPurgePreview(key)
-}
-
-// PurgeAgent efface les données de l'agent IA `key` sauf son login et son minimum de fonctionnement
-// (remise à blanc franche, retour #14). `confirm` doit valoir "EFFACER". Renvoie l'état après coup.
-func (a *App) PurgeAgent(key, confirm string) (core.AgentInfo, error) {
-	if err := a.ready(); err != nil {
-		return core.AgentInfo{}, err
-	}
-	return a.svc.PurgeAgent(key, confirm)
 }
 
 // ExePath renvoie le chemin de l'exécutable SituLab (pour composer la config MCP de l'agent).
@@ -155,11 +100,7 @@ func (a *App) InstallAgentsDoc(dir string) (string, error) {
 	if _, err := os.Stat(p); err == nil {
 		p = filepath.Join(dir, "SituLab-AGENTS.md") // ne pas écraser le AGENTS.md de l'utilisateur
 	}
-	// Le guide embarqué + la fiche de collaboration (consignes du user) : l'IA lit l'ensemble au
-	// démarrage et peut enrichir la section « Notre collaboration » directement dans ce fichier.
-	content := agentsDoc + "\n\n## Notre collaboration (maintenue avec mon IA)\n\n" +
-		"_Cette section est la nôtre : notes de travail entre moi et mon assistant. Mon IA peut la compléter ; je peux l'éditer dans SituLab (le menu Agent IA)._\n\n" +
-		strings.TrimSpace(a.svc.AgentNotes()) + "\n"
+	content := a.svc.AgentsDocText(agentsDoc)
 	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
 		return "", err
 	}

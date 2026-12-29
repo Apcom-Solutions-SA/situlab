@@ -1394,6 +1394,7 @@ async function renderProjects(live) {
     const edit = `<span class="card-acts">` +
       `<button type="button" class="ctag-edit" data-editproj="${esc(p.name)}" title="Modifier le projet « ${esc(p.name)} »">${ico("gear", 12)}<span>modifier</span></button>` +
       `<button type="button" class="ctag-edit${spkOn ? " on" : ""}" data-spk="${esc(p.name)}" title="${spkOn ? `Spoke référent : ${esc(p.spoke_ref)} · changer / retirer` : `Relier un spoke référent à « ${esc(p.name)} »`}">${ICO_SPOKE_SM}<span>${spkOn ? "spoke" : "+ spoke"}</span></button>` +
+      (navShown() ? `<button type="button" class="ctag-edit${(p.web_origins || []).length ? " on" : ""}" data-weborig="${esc(p.name)}" title="Adresses web de « ${esc(p.name)} »${(p.web_origins || []).length ? ` : ${esc(p.web_origins.join(", "))}` : ""}">${ico("globe", 12)}<span>${(p.web_origins || []).length ? "web" : "+ web"}</span></button>` : "") +
       `<button type="button" class="ctag-edit" data-tag="${esc(p.name)}" title="Gérer les tags de « ${esc(p.name)} »">${tags.length ? `${ICO_TAG}<span>tags</span>` : "+ classer"}</button>` +
       `</span>`;
     return `<div class="desig-wrap">${classeurCardHTML(p, dots)}${edit}</div>`;
@@ -1419,6 +1420,8 @@ async function renderProjects(live) {
       if (tg) { ev.stopPropagation(); return tagProjectModal(tg.dataset.tag); }
       const sp = ev.target.closest("[data-spk]");
       if (sp) { ev.stopPropagation(); const row = (state.projRows || []).find((x) => x.name === sp.dataset.spk) || {}; return spokePickerModal(sp.dataset.spk, row.spoke_ref || "", () => renderProjects()); }
+      const wo = ev.target.closest("[data-weborig]");
+      if (wo) { ev.stopPropagation(); const row = (state.projRows || []).find((x) => x.name === wo.dataset.weborig) || {}; return webOriginsModal(wo.dataset.weborig, row.web_origins, () => renderProjects()); }
       const c = ev.target.closest("[data-open-project]"); if (c) openProject(c.dataset.openProject);
     };
   };
@@ -1583,6 +1586,7 @@ async function renderProject(name) {
       <div class="view-title view-title-stacked">${esc(name)}</div></div></div>
     <div id="proj-board"><div class="skeleton"></div></div>
     <div id="proj-spokeref" class="pcx-spokeref"></div>
+    <div id="proj-weborigins"></div>
     <div id="proj-constell-sec" class="pcx-section hidden">
       <div class="pcx-section-head" id="proj-constell-head"></div>
       <div id="proj-constell"></div>
@@ -1592,6 +1596,7 @@ async function renderProject(name) {
       <div id="proj-corpus"><div class="skeleton"></div></div>
     </div>`;
   el("proj-back").onclick = () => { state.view = "projects"; render(); };
+  renderWebOriginsBar(name); // 1.26 : adresses web, pour reconnaître ses pages dans le navigateur
   renderSpokeRefBar(name); // 1.22.16 : spoke référent de CE dépôt (maillon git→spoke de la chaîne WebDAV)
   renderProjectConstellation(name); // boucle KERNEL<->SPOKE : spokes reliés (si KERNEL) ou KERNEL relié (si SPOKE)
   // Accordéons (P4) : chaque panneau se replie, état mémorisé par poste. CORPUS ouvert par défaut.

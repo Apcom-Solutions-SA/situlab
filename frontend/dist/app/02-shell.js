@@ -64,6 +64,7 @@ async function showApp(instances) {
   startLive();
   startAutoFetch(); // récupération de fond des nouveautés distantes (noyau : FetchAllLocal)
   if (typeof installBackupProgress === "function") installBackupProgress(); // suivi visuel permanent des sauvegardes
+  refreshPurgeStatus(); // purge de nuit manquée : pastille sur « Agent IA »
 
   Promise.allSettled([
     updateGitBanner(),
@@ -296,6 +297,7 @@ async function updateHealth() {
     } else if (sftpTone !== "none") {
       pills.push(`<button class="hpill ${sftpTone}" id="hp-sftp" title="${sftpTone === "green" ? "Toutes les connexions lab sont joignables" : sftpTone === "red" ? "Aucune connexion lab n'est joignable" : "Certaines connexions lab ne sont pas joignables"}"><span class="hp-dot"></span>${esc(healthLabel("sftp", sftpTone, sftpBad, sftpTotal))}</button>`);
     }
+    if (state._navPill) pills.push(state._navPill); // dernier état connu, rafraîchi juste après (21-nav.js)
     // Pastille d'ALERTE « à appairer » : orange, visible dès qu'un dépôt attend d'être appairé.
     const np = state.pendingPairings || 0;
     if (np > 0) {
@@ -310,6 +312,7 @@ async function updateHealth() {
     if (hs) hs.onclick = () => healthReconnect("sftp", sftpTone);
     const hpp = el("hp-pair");
     if (hpp) hpp.onclick = () => navTo("organize");
+    paintNavPill();
   } finally {
     healthBusy = false;
   }
@@ -326,6 +329,9 @@ function healthReconnect(kind, tone) {
   } else if (kind === "sftp") {
     state.settabTarget = "sftp";
     if (tone !== "green") toast("On vous emmène gérer vos connexions lab", "info");
+    navTo("settings");
+  } else if (kind === "nav") {
+    state.settabTarget = "nav";
     navTo("settings");
   } else {
     state.settabTarget = "cloud";

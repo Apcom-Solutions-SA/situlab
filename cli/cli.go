@@ -6,7 +6,8 @@
 // Conçu pour être piloté par un agent IA : voir docs/AGENTS.md.
 //
 // Contrat agent : en --output json, les SUCCÈS comme les ERREURS sont du JSON, et les
-// codes de sortie sont stables (0 ok, 1 générique, 2 instance, 3 PIN, 4 git absent).
+// codes de sortie sont stables (0 ok, 1 générique, 2 instance, 3 PIN, 4 git absent ; navigateur : 5 refus de
+// l'utilisateur, 6 sans réponse, 7 dialogue fermé).
 package cli
 
 import (
@@ -58,6 +59,6 @@ func root() *cobra.Command {
 	root.AddCommand(cmdVersion(), cmdDoctor(), cmdInstance(), cmdWhoami(), cmdDashboard(),
 		cmdRepo(), cmdIssue(), cmdPull(), cmdRelease(), cmdOrg(), cmdToken(), cmdLocal(), cmdProject(), cmdAttest(), cmdAdmin(), cmdPIN(), cmdMCP(),
 		cmdCloud(), cmdSFTP(), cmdRetours(), cmdLabdata(), cmdBackup(), cmdKernel(), cmdSpoke(), cmdMap(),
-		cmdUnlock(), cmdLock(), cmdStatus(), cmdJournal(), cmdPurge())
+		cmdUnlock(), cmdLock(), cmdStatus(), cmdJournal(), cmdNav(), cmdPurge())
 	return root
 }

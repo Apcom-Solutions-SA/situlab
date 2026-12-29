@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"situlab/internal/attest"
@@ -89,6 +90,10 @@ type Service struct {
 	repoLocks  sync.Map             // map[string]*sync.Mutex : sérialise les opérations git PAR dépôt (lockRepo)
 	version    string
 
+	docMu      sync.Mutex // fiche AGENTS.md à la source (agentsdoc.go)
+	docChecked time.Time
+	docErr     string
+
 	// devKey : clé d'appareil (32 o, fichier 0600) qui signe l'intégrité de la POLITIQUE de sécurité
 	// (v1.16, fermeture P3). Fixée une fois au démarrage, immuable ensuite (pas de verrou requis en
 	// lecture). nil = indisponible → dégradation gracieuse (comportement d'avant 1.16).
@@ -120,7 +125,10 @@ type Service struct {
 	bkBusy int
 	bkProg func(BackupProgress)
 	// agProg : avancement des purges d'agent IA, poussé vers l'UI (posé au démarrage).
-	agProg func(AgentPurgeProgress)
+	agProg    func(AgentPurgeProgress)
+	agPurgeMu sync.Mutex  // une seule purge à la fois
+	agStateMu sync.Mutex  // état de planification des purges
+	agStop    atomic.Bool // SituLab se ferme : la purge en cours s'arrête au fichier suivant
 	// sftpProg : avancement d'un DÉPÔT WebDAV/SFTP (publication, y compris « depuis git »), poussé vers
 	// l'UI (événement "sftp:progress"). Montre à l'utilisateur chaque étape : préparation de la source
 	// (clone/extraction git), connexion, puis fichier par fichier (créé/écrasé/ignoré), et le bilan.

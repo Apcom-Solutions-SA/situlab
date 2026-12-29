@@ -23,6 +23,9 @@ const ICON_PATHS = {
   eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.2A10 10 0 0 1 12 5c6.4 0 10 7 10 7a18 18 0 0 1-3 3.9M6.1 6.2A18 18 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 3.9-.8"/><path d="M9.5 9.6a2.6 2.6 0 0 0 3.6 3.6"/>',
   branch: '<circle cx="6" cy="6" r="2.3"/><circle cx="6" cy="18" r="2.3"/><circle cx="18" cy="8" r="2.3"/><path d="M6 8.3v7.4"/><path d="M18 10.3a6 6 0 0 1-6 6H8.3"/>',
   trash: '<path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M10 11v6M14 11v6"/>',
+  power: '<path d="M12 3v9"/><path d="M6.6 7a8 8 0 1 0 10.8 0"/>',
+  relaunch: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3.5V8h-4.5"/>',
+  tuck: '<path d="M6 8l6 6 6-6"/><path d="M5 19h14"/>',
   save: '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M7 3v5h8V3"/><rect x="7" y="13" width="10" height="6" rx="1"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   cloud: '<path d="M7 18a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 9.5a3.5 3.5 0 0 1 .5 8Z"/>',
@@ -368,6 +371,7 @@ let relocking = false;
 // pendant qu'elle est ouverte, le poll d'arrière-plan ne doit PAS empiler par-dessus son propre écran de
 // déverrouillage « verrouillé », sinon l'utilisateur ressaisit son PIN pour rien (double demande).
 let pinModalOpen = false;
+let pinModalId = 0; // la demande affichée : une réponse ne vaut que pour elle
 let lockGrace = false;
 // handleLock : une lecture a échoué sur « session verrouillée ». AVANT de montrer l'écran de
 // déverrouillage STANDARD, on laisse une courte fenêtre à une éventuelle demande de PIN d'AGENT
@@ -505,9 +509,13 @@ async function init() {
       const p = (payload && typeof payload === "object") ? payload : { reason: payload };
       // Un seul « cling » par demande : les ré-émissions (toutes les 500 ms jusqu'à réponse) retombent
       // ici, mais pinModalOpen est déjà vrai → on ne sonne qu'à la première (retour #15).
+      if (pinModalOpen && p.id !== pinModalId) dropPinModal(); // celle à l'écran n'a plus d'objet
       if (!pinModalOpen) playPinChime();
-      pinRequestModal(p.reason || "Autoriser l'opération", p.detail || null, p.action || "", p.intent || "", p.deadlineMs || 0);
-    }); pinEventBound = true; } catch (e) {}
+      pinRequestModal(p.reason || "Autoriser l'opération", p.detail || null, p.action || "", p.intent || "", p.deadlineMs || 0, p.id);
+    });
+    // La demande a perdu son objet (navigateur parti pendant l'appairage) : sa fenêtre se retire.
+    window.runtime.EventsOn("situlab:pin-closed", (id) => { if (pinModalOpen && id === pinModalId) dropPinModal(); });
+    pinEventBound = true; } catch (e) {}
   }
   // « git:changed » (optimisation 1.20) : le cœur signale toute mutation git aboutie (geste CLI/agent via
   // le démon, OU geste dans la fenêtre) ; on rafraîchit la vue courante tout de suite, sans attendre la
