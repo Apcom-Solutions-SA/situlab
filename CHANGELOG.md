@@ -2,6 +2,17 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.26.1] — 2026-12-29
+
+### Corrigé
+
+- **Navigateur sous Linux.** Grand-Désert ne trouvait pas SituLab, déclaré seulement à Chromium : l'extension ne pouvait pas s'appairer. SituLab se déclare maintenant aux deux. Un navigateur lancé avec un autre dossier de profil (`--user-data-dir`) reste hors de portée.
+- **Retrait de la déclaration sous Linux et macOS.** SituLab retire la sienne chez chaque navigateur, y compris celle de la 1.26.0, et laisse celle d'un autre programme ou un fichier illisible.
+
+### Modifié
+
+- **Construction des versions.** Une panne du serveur de paquets ne bloque plus la CI : téléchargements bornés, trois essais, miroir de secours et durée maximale par travail. Le linter est figé en v2.16.0.
+
 ## [1.26.0] — 2026-12-29
 
 **Dialogue avec le navigateur.** Par l'extension SituLab, un agent peut demander à voir une page ouverte dans le navigateur de l'utilisateur. L'utilisateur décide, SituLab transmet. Lecture seule : aucune action dans une page.

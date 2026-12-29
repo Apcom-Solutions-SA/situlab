@@ -6,7 +6,7 @@
 # courses (-race) sur une MATRICE 3 OS (Linux, Windows, macOS) + smoke CLI par OS
 # (chemins, socket, invocation git, bindings fenêtre compilés partout).
 #
-# Toolchain : Go 1.27.4 (plancher = directive go.mod ; corrige GO-2026-6809 crypto/x509 + GO-2026-6859 net/http).
+# Toolchain : Go 1.27.5 (plancher = directive go.mod).
 # ─────────────────────────────────────────────────────────────────────────────
 name: ci
 
@@ -21,12 +21,13 @@ jobs:
   # Analyse statique : une seule fois (Linux), toutes bloquantes.
   quality:
     runs-on: ubuntu-22.04 # GTK3/WebKit2GTK pour compiler les paquets qui touchent à Wails
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v7
         with: { go-version: "${{ env.GO_VERSION }}" }
       - name: Dépendances système (paquets liés à la fenêtre)
-        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev
+        run: bash .github/deps-linux.sh
 
       - name: Format (gofmt) — BLOQUANT
         run: |
@@ -38,7 +39,7 @@ jobs:
 
       - name: Lint (golangci-lint) — BLOQUANT
         uses: golangci/golangci-lint-action@v8
-        with: { version: "latest" }
+        with: { version: "v2.16.0" } # figé : une nouvelle règle du linter ne casse pas une livraison
 
       - name: Vulnérabilités des dépendances (govulncheck) — BLOQUANT
         run: |
@@ -52,13 +53,14 @@ jobs:
       matrix:
         os: [ubuntu-22.04, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v7
         with: { go-version: "${{ env.GO_VERSION }}" }
       - name: Dépendances système (Linux uniquement)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.0-dev
+        run: bash .github/deps-linux.sh
 
       - name: Tests (avec détecteur de courses) — BLOQUANT
         run: go test -race ./...
@@ -69,6 +71,7 @@ jobs:
   # Lint du frontend (scripts de la fenêtre).
   frontend:
     runs-on: ubuntu-22.04
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: frontend

@@ -64,7 +64,8 @@ accès partagent le même noyau et le même point de consentement PIN. Les régl
 projets) restent réservés à la fenêtre.
 
 Avec l'extension SituLab pour Chromium, un agent peut aussi demander à voir une page ouverte dans votre
-navigateur. Vous décidez de chaque demande, et rien ne peut agir dans la page.
+navigateur. Vous décidez de chaque demande, et rien ne peut agir dans la page. Sous Linux, SituLab se déclare à
+Grand-Désert et à Chromium, dans leur dossier de profil habituel (pas dans celui d'un `--user-data-dir`).
 
 ```
 situlab                         # ouvre la fenêtre
