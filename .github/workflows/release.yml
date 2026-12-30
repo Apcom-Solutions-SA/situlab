@@ -11,7 +11,7 @@
 #     et peut écrire dans le terminal appelant). On compile donc à la main `go build -tags
 #     "desktop,production"` puis on empaquette avec NSIS (build/installer.nsi).
 #   - macOS : `wails build` produit le .app (pas de souci de console sur mac) → on en fait un .dmg.
-#   - LINUX : `wails build` produit le binaire natif (cgo + WebKit2GTK) → archive tar.gz.
+#   - LINUX : `wails build` produit le binaire natif (cgo + WebKit2GTK 4.1) → archive tar.gz.
 #
 # Toolchain commune : Go 1.27.5 (plancher = directive go.mod), Wails CLI v2.16.0.
 # ─────────────────────────────────────────────────────────────────────────────
@@ -172,7 +172,7 @@ jobs:
 
   # ── LINUX : binaire natif via Wails (cgo + WebKit2GTK) → tar.gz ─────────────
   linux:
-    runs-on: ubuntu-22.04 # 22.04 fournit webkit2gtk-4.0 (défaut Wails v2) ; 24.04 l'a retiré
+    runs-on: ubuntu-24.04 # WebKit2GTK 4.1 : présent d'Ubuntu 22.04 à 26.04, contrairement à la 4.0
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -195,7 +195,7 @@ jobs:
 
       - name: Build (binaire Linux)
         run: |
-          wails build -platform linux/amd64 -clean \
+          wails build -platform linux/amd64 -clean -tags webkit2_41 \
             -ldflags "-X main.version=${{ steps.ver.outputs.v }}"
 
       - name: "Empaqueter (tar.gz : binaire + LICENSE + NOTICE)"

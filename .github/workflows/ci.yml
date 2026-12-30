@@ -16,11 +16,12 @@ on:
 
 env:
   GO_VERSION: "1.27.5"
+  GOFLAGS: "-tags=webkit2_41" # Linux : fenêtre liée à WebKit2GTK 4.1 ; sans effet sur Windows et macOS
 
 jobs:
   # Analyse statique : une seule fois (Linux), toutes bloquantes.
   quality:
-    runs-on: ubuntu-22.04 # GTK3/WebKit2GTK pour compiler les paquets qui touchent à Wails
+    runs-on: ubuntu-24.04 # GTK3/WebKit2GTK pour compiler les paquets qui touchent à Wails
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -51,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-15]
+        os: [ubuntu-24.04, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -66,11 +67,11 @@ jobs:
         run: go test -race ./...
 
       - name: Smoke CLI — la commande se lance sur cet OS
-        run: go run -tags "desktop,production" . version
+        run: go run -tags "desktop,production,webkit2_41" . version # -tags remplace GOFLAGS : tout répéter
 
   # Lint du frontend (scripts de la fenêtre).
   frontend:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
       run:
@@ -78,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: "22" }
+        with: { node-version: "24" }
       - run: npm ci
       - name: Lint (ESLint) — BLOQUANT
         run: npm run lint

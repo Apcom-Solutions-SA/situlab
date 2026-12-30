@@ -30,6 +30,9 @@ go test -race ./...   # testé en CI sur Linux, Windows et macOS
 govulncheck ./...     # zéro vulnérabilité appelée
 ```
 
+Sous Linux, installez `libgtk-3-dev` et `libwebkit2gtk-4.1-dev`, puis exportez `GOFLAGS=-tags=webkit2_41` avant ces
+commandes. Pour `go build`, ajoutez l'étiquette à la liste : `-tags "desktop,production,webkit2_41"`.
+
 Toute nouveauté s'accompagne de ses **tests**. Pas de refonte fonctionnelle non demandée dans une
 contribution ciblée.
 

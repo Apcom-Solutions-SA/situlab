@@ -87,6 +87,8 @@ Toute la surface est documentée pour une IA, qui prépare les actions pendant q
 
 - **git** installé, car SituLab pilote le git du système au lieu de le réimplémenter.
 - Windows : WebView2, présent par défaut sur Windows 11.
+- Linux : GTK 3 et WebKit2GTK 4.1. Démarrage vérifié sous Ubuntu 22.04, 24.04 et 26.04, Debian 12 et 13. Si la
+  bibliothèque manque : `sudo apt install libwebkit2gtk-4.1-0`.
 
 ## Construire depuis les sources
 

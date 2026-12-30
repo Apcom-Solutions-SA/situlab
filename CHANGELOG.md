@@ -2,6 +2,28 @@
 
 Format : [Keep a Changelog](https://keepachangelog.com/fr/). Versions : [SemVer](https://semver.org/lang/fr/).
 
+## [1.26.2] — 2026-12-30
+
+Version de maintenance : SituLab démarre sur les Ubuntu récents, et les outils de construction sont à jour.
+
+### Corrigé
+
+- **Démarrage sous Ubuntu 24.04 et 26.04.** SituLab dépendait de WebKit2GTK 4.0, retiré d'Ubuntu depuis la 24.04 : ni la fenêtre ni la ligne de commande ne démarraient. Il utilise maintenant WebKit2GTK 4.1. Démarrage vérifié sous Ubuntu 22.04, 24.04 et 26.04, Debian 12 et 13. Sur un poste qui n'a que la 4.0 : `sudo apt install libwebkit2gtk-4.1-0`.
+- **Version affichée par macOS** dans les propriétés de l'application : elle était restée à 1.22.0.
+
+### Modifié
+
+- **Construction des versions.** Ubuntu 24.04 remplace 22.04, que GitHub retire le 17 avril 2027. Node.js 24 remplace 22 pour le contrôle du code.
+
+### Ajouté
+
+- **Contrôle nocturne des failles** (`veille.yml`) sur les trois systèmes livrés : une faille publiée entre deux versions est repérée sans attendre la suivante.
+
+### Sécurité
+
+- **Wails 2.17.1.** Sous Linux, un cadre intégré à la fenêtre ne peut plus atteindre les commandes internes de l'application ([GHSA-r5j2-ghh9-2jqw](https://github.com/wailsapp/wails/security/advisories/GHSA-r5j2-ghh9-2jqw)). Le seul cadre de SituLab, l'aperçu HTML, bloquait déjà les scripts.
+- **cross-spawn 7.1.2**, outil de développement non livré : faille critique corrigée (GHSA-w3gc-668g-rf8f).
+
 ## [1.26.1] — 2026-12-29
 
 ### Corrigé

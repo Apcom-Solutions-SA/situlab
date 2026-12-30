@@ -1,0 +1,41 @@
+# Failles connues de la version publiée, recherchées chaque nuit sur les trois systèmes livrés.
+# ci.yml fait le même contrôle, mais seulement à chaque push.
+name: veille
+
+on:
+  schedule:
+    - cron: "40 2 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  GOFLAGS: "-tags=webkit2_41" # Linux : fenêtre liée à WebKit2GTK 4.1
+
+jobs:
+  failles:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version de Go des installateurs
+        id: go
+        run: |
+          sed -n 's/^ *GO_VERSION: *"\([0-9.]*\)".*/version=\1/p' .github/workflows/release.yml >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v7
+        with: { go-version: "${{ steps.go.outputs.version }}" }
+      - name: Dépendances système (Linux uniquement)
+        if: runner.os == 'Linux'
+        run: bash .github/deps-linux.sh
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./...

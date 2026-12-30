@@ -7,7 +7,7 @@
 # donc borné ; après un échec, on quitte le miroir d'Azure pour celui d'Ubuntu.
 set -euo pipefail
 
-packages=(libgtk-3-dev libwebkit2gtk-4.0-dev)
+packages=(libgtk-3-dev libwebkit2gtk-4.1-dev)
 opts=(-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o DPkg::Lock::Timeout=60)
 
 for try in 1 2 3; do
